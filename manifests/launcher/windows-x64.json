@@ -1,0 +1,7 @@
+{
+  "release": 0,
+  "status": "unpublished",
+  "product": "launcher",
+  "platform": "windows-x64",
+  "note": "Substituido pelo workflow Publish launcher (Windows x64) na primeira release assinada."
+}

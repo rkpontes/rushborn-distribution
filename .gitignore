@@ -1,0 +1,7 @@
+package/
+release/
+source/
+*.pem
+*.pfx
+*.p12
+__pycache__/

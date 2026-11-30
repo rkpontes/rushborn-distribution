@@ -1,0 +1,346 @@
+name: Publish game (Windows x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version without the game-v prefix (example 0.1.0)
+        required: true
+        type: string
+      source_ref:
+        description: Commit, branch or tag of the game repository
+        required: true
+        default: main
+        type: string
+      distribution:
+        description: Game distribution identifier
+        required: true
+        default: standard
+        type: string
+      minimum_launcher:
+        description: Minimum launcher version
+        required: true
+        default: 1.0.0
+        type: string
+      protocol:
+        description: Optional protocol override; must match scripts/network/match_wire.gd
+        required: false
+        default: ""
+        type: string
+      game_url:
+        description: Optional public WSS endpoint baked into the standalone client
+        required: false
+        default: ""
+        type: string
+      notes:
+        description: Release notes
+        required: false
+        default: ""
+        type: string
+  push:
+    tags:
+      - game-v*
+      - game-*-v*
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rushborn-distribution-publish
+  cancel-in-progress: false
+
+env:
+  PLATFORM: windows-x64
+  PRODUCT: game
+  SOURCE_REPOSITORY: ${{ vars.RUSHBORN_GAME_SOURCE || 'rkpontes/trinity-godot' }}
+  ENGINE: 4.7.2
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    environment: distribution
+    steps:
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          INPUT_DISTRIBUTION: ${{ inputs.distribution }}
+          INPUT_MINIMUM_LAUNCHER: ${{ inputs.minimum_launcher }}
+          INPUT_PROTOCOL: ${{ inputs.protocol }}
+          INPUT_GAME_URL: ${{ inputs.game_url }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version="$INPUT_VERSION"
+            source_ref="$INPUT_SOURCE_REF"
+            distribution="$INPUT_DISTRIBUTION"
+            minimum_launcher="$INPUT_MINIMUM_LAUNCHER"
+            protocol_override="$INPUT_PROTOCOL"
+            game_url="$INPUT_GAME_URL"
+            notes="$INPUT_NOTES"
+          elif [[ "$GITHUB_REF_NAME" =~ ^game-v(.+)$ ]]; then
+            version="${BASH_REMATCH[1]}"
+            source_ref="main"
+            distribution="standard"
+            minimum_launcher="1.0.0"
+            protocol_override=""
+            game_url=""
+            notes=""
+          elif [[ "$GITHUB_REF_NAME" =~ ^game-([a-z0-9-]+)-v(.+)$ ]]; then
+            version="${BASH_REMATCH[2]}"
+            source_ref="main"
+            distribution="${BASH_REMATCH[1]}"
+            minimum_launcher="1.0.0"
+            protocol_override=""
+            game_url=""
+            notes=""
+          else
+            echo "Unsupported tag: $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid semantic version: $version" >&2
+            exit 1
+          fi
+          if [[ ! "$distribution" =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]; then
+            echo "Invalid distribution: $distribution" >&2
+            exit 1
+          fi
+          if [[ ! "$minimum_launcher" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid minimum launcher: $minimum_launcher" >&2
+            exit 1
+          fi
+          if [[ "$distribution" == "standard" ]]; then
+            tag="game-v$version"
+          else
+            tag="game-$distribution-v$version"
+          fi
+          {
+            echo "version=$version"
+            echo "distribution=$distribution"
+            echo "minimum_launcher=$minimum_launcher"
+            echo "protocol_override=$protocol_override"
+            echo "game_url=$game_url"
+            echo "tag=$tag"
+            echo "source_ref=$source_ref"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<RUSHBORN_NOTES"
+            if [[ -n "$notes" ]]; then printf '%s\n' "$notes"; else
+              printf 'Rushborn %s para Windows x64.\n' "$version"
+            fi
+            echo "RUSHBORN_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout distribution repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Checkout game source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ steps.meta.outputs.source_ref }}
+          path: source
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Check release and protocol
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          DISTRIBUTION: ${{ steps.meta.outputs.distribution }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PROTOCOL_OVERRIDE: ${{ steps.meta.outputs.protocol_override }}
+          SERVER_PROTOCOL: ${{ vars.RUSHBORN_SERVER_PROTOCOL }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && \
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists" >&2
+            exit 1
+          fi
+          python tools/release.py check-version \
+            --manifest "manifests/game/$DISTRIBUTION/windows-x64.json" \
+            --version "$VERSION" \
+            --release "$GITHUB_RUN_NUMBER"
+          protocol=$(sed -nE 's/^const VERSION := ([0-9]+)$/\1/p' source/scripts/network/match_wire.gd)
+          if [[ ! "$protocol" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to read the game protocol" >&2
+            exit 1
+          fi
+          if [[ -n "$PROTOCOL_OVERRIDE" && "$PROTOCOL_OVERRIDE" != "$protocol" ]]; then
+            echo "Protocol override does not match the game source" >&2
+            exit 1
+          fi
+          if [[ -n "$SERVER_PROTOCOL" && "$SERVER_PROTOCOL" != "$protocol" ]]; then
+            echo "Game protocol $protocol does not match the deployed server protocol $SERVER_PROTOCOL" >&2
+            exit 1
+          fi
+          echo "protocol=$protocol" >> "$GITHUB_OUTPUT"
+
+      - name: Verify signing key
+        shell: bash
+        env:
+          DISTRIBUTION: ${{ steps.meta.outputs.distribution }}
+          RUSHBORN_SIGNING_KEYS: ${{ vars.RUSHBORN_SIGNING_KEYS }}
+          RUSHBORN_SIGNING_KEY_ID: ${{ vars.RUSHBORN_SIGNING_KEY_ID }}
+          RUSHBORN_SIGNING_PRIVATE_KEY: ${{ secrets.RUSHBORN_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEYS:?Configure RUSHBORN_SIGNING_KEYS}"
+          : "${RUSHBORN_SIGNING_KEY_ID:?Configure RUSHBORN_SIGNING_KEY_ID}"
+          : "${RUSHBORN_SIGNING_PRIVATE_KEY:?Configure RUSHBORN_SIGNING_PRIVATE_KEY}"
+          python tools/release.py check-key --product game --distribution "$DISTRIBUTION"
+
+      - name: Install verified Godot editor and templates
+        shell: bash
+        env:
+          ENGINE: ${{ env.ENGINE }}
+        run: |
+          set -euo pipefail
+          release="Godot_v${ENGINE}-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/${ENGINE}-stable"
+          editor="${release}_win64.exe.zip"
+          templates="${release}_export_templates.tpz"
+          folder="$(cygpath -u "$RUNNER_TEMP")/godot"
+          template_home="$(cygpath -u "$APPDATA")/Godot/export_templates"
+          mkdir -p "$folder" "$template_home"
+          cd "$folder"
+          curl -fsSL --retry 3 -o SHA512-SUMS.txt "$base/SHA512-SUMS.txt"
+          for artifact in "$editor" "$templates"; do
+            curl -fsSL --retry 3 -o "$artifact" "$base/$artifact"
+            python "$GITHUB_WORKSPACE/tools/verify_sha512.py" \
+              "$folder/SHA512-SUMS.txt" "$folder/$artifact"
+          done
+          unzip -q "$editor" -d "$folder"
+          unzip -q "$templates" -d "$folder"
+          rm -rf "$template_home/${ENGINE}.stable"
+          mv "$folder/templates" "$template_home/${ENGINE}.stable"
+          binary="$folder/${release}_win64.exe"
+          "$binary" --version
+          printf 'GODOT=%s\n' "$binary" >> "$GITHUB_ENV"
+
+      - name: Export Windows x64 client
+        shell: bash
+        env:
+          DISTRIBUTION: ${{ steps.meta.outputs.distribution }}
+          GAME_URL: ${{ steps.meta.outputs.game_url }}
+        run: |
+          set -euo pipefail
+          cd source
+          export RUSHBORN_PUBLIC_GAME_URL="$GAME_URL"
+          preset=$(python tools/launcher_export.py windows-x64)
+          "$GODOT" --headless --editor --import
+          if [[ -f tests/run_metagame_tests.gd ]]; then
+            "$GODOT" --headless --script res://tests/run_metagame_tests.gd
+          fi
+          mkdir -p build/windows
+          "$GODOT" --headless --export-release "$preset" "build/windows/rushborn.exe"
+          test -f build/windows/rushborn.exe
+          mkdir -p ../package
+          cp -R build/windows/. ../package/
+
+      - name: Sign game executable with Authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Warning "WINDOWS_CERTIFICATE is not configured; skipping Authenticode."
+            exit 0
+          }
+          $cert = Join-Path $env:RUNNER_TEMP rushborn.pfx
+          try {
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName | Select-Object -Last 1
+            if (-not $tool) { throw "signtool.exe was not found" }
+            Get-ChildItem package -Filter *.exe -Recurse | ForEach-Object {
+              & $tool.FullName sign /fd SHA256 /f $cert /p $env:WINDOWS_CERTIFICATE_PASSWORD `
+                /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode failed for $($_.FullName)" }
+            }
+          } finally {
+            Remove-Item $cert -ErrorAction SilentlyContinue
+          }
+
+      - name: Build signed manifest and object packs
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DISTRIBUTION: ${{ steps.meta.outputs.distribution }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          MINIMUM_LAUNCHER: ${{ steps.meta.outputs.minimum_launcher }}
+          RUSHBORN_SIGNING_KEY_ID: ${{ vars.RUSHBORN_SIGNING_KEY_ID }}
+          RUSHBORN_SIGNING_PRIVATE_KEY: ${{ secrets.RUSHBORN_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEY_ID:?Configure RUSHBORN_SIGNING_KEY_ID}"
+          : "${RUSHBORN_SIGNING_PRIVATE_KEY:?Configure RUSHBORN_SIGNING_PRIVATE_KEY}"
+          mkdir -p release
+          python tools/release.py build \
+            --root package \
+            --output release \
+            --product game \
+            --distribution "$DISTRIBUTION" \
+            --platform windows-x64 \
+            --version "$VERSION" \
+            --release "$GITHUB_RUN_NUMBER" \
+            --tag "$TAG" \
+            --assets-base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            --entrypoint rushborn.exe \
+            --minimum-launcher "$MINIMUM_LAUNCHER" \
+            --protocol "${{ steps.check.outputs.protocol }}" \
+            --previous "manifests/game/$DISTRIBUTION/windows-x64.json"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          NOTES: ${{ steps.meta.outputs.notes }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          assets=(release/manifest.json release/checksums.sha256)
+          while IFS= read -r -d '' pack; do
+            assets+=("$pack")
+          done < <(find release -maxdepth 1 -name 'objects-*.pack' -print0)
+          gh release create "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Rushborn $VERSION" \
+            --notes "$NOTES" \
+            --latest=false
+
+      - name: Publish signed manifest
+        shell: bash
+        env:
+          DISTRIBUTION: ${{ steps.meta.outputs.distribution }}
+        run: |
+          set -euo pipefail
+          mkdir -p "manifests/game/$DISTRIBUTION"
+          cp release/manifest.json "manifests/game/$DISTRIBUTION/windows-x64.json"
+          git config user.name "rushborn-release"
+          git config user.email "release@users.noreply.github.com"
+          git add "manifests/game/$DISTRIBUTION/windows-x64.json"
+          git commit -m "release: game ${{ steps.meta.outputs.version }} ($DISTRIBUTION)"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 3))
+          done
+          echo "Unable to publish the game manifest" >&2
+          exit 1

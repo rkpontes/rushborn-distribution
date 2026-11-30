@@ -1,0 +1,338 @@
+name: Publish launcher (Windows x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version without the launcher-v prefix (example 1.0.0)
+        required: true
+        type: string
+      source_ref:
+        description: Commit, branch or tag of the launcher repository
+        required: true
+        default: main
+        type: string
+      notes:
+        description: Release notes
+        required: false
+        default: ""
+        type: string
+  push:
+    tags:
+      - launcher-v*
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rushborn-distribution-publish
+  cancel-in-progress: false
+
+env:
+  PLATFORM: windows-x64
+  PRODUCT: launcher
+  DISTRIBUTION: main
+  SOURCE_REPOSITORY: ${{ vars.RUSHBORN_LAUNCHER_SOURCE || 'rkpontes/trinity-launcher-flutter' }}
+  FLUTTER_VERSION: ${{ vars.RUSHBORN_FLUTTER_VERSION || '3.47.0' }}
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    environment: distribution
+    steps:
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version="$INPUT_VERSION"
+            source_ref="$INPUT_SOURCE_REF"
+            notes="$INPUT_NOTES"
+          else
+            version="${GITHUB_REF_NAME#launcher-v}"
+            source_ref="main"
+            notes=""
+          fi
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid semantic version: $version" >&2
+            exit 1
+          fi
+          if [[ -z "$source_ref" ]]; then
+            echo "source_ref is required" >&2
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "tag=launcher-v$version"
+            echo "source_ref=$source_ref"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<RUSHBORN_NOTES"
+            if [[ -n "$notes" ]]; then printf '%s\n' "$notes"; else
+              printf 'Rushborn Launcher %s para Windows x64.\n' "$version"
+            fi
+            echo "RUSHBORN_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout distribution repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Checkout launcher source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ steps.meta.outputs.source_ref }}
+          path: source
+          token: ${{ secrets.SOURCE_READ_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Reject duplicate release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && \
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists" >&2
+            exit 1
+          fi
+          python tools/release.py check-version \
+            --manifest manifests/launcher/windows-x64.json \
+            --version "${{ steps.meta.outputs.version }}" \
+            --release "$GITHUB_RUN_NUMBER"
+
+      - name: Verify signing keys
+        shell: bash
+        env:
+          RUSHBORN_SIGNING_KEYS: ${{ vars.RUSHBORN_SIGNING_KEYS }}
+          RUSHBORN_SIGNING_KEY_ID: ${{ vars.RUSHBORN_SIGNING_KEY_ID }}
+          RUSHBORN_SIGNING_PRIVATE_KEY: ${{ secrets.RUSHBORN_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEYS:?Configure RUSHBORN_SIGNING_KEYS}"
+          : "${RUSHBORN_SIGNING_KEY_ID:?Configure RUSHBORN_SIGNING_KEY_ID}"
+          : "${RUSHBORN_SIGNING_PRIVATE_KEY:?Configure RUSHBORN_SIGNING_PRIVATE_KEY}"
+          python tools/release.py check-key --product launcher --distribution main --config
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Build launcher package
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RUSHBORN_SIGNING_KEYS: ${{ vars.RUSHBORN_SIGNING_KEYS }}
+          RUSHBORN_SERVERS_JSON: ${{ vars.RUSHBORN_SERVERS_JSON }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEYS:?Configure the RUSHBORN_SIGNING_KEYS variable}"
+          keys=$(python -c "import base64,os;print(base64.b64encode(os.environ['RUSHBORN_SIGNING_KEYS'].encode()).decode())")
+          manifest_url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/manifests/launcher/windows-x64.json"
+          cd source
+          flutter config --enable-windows-desktop
+          flutter pub get --enforce-lockfile
+          flutter build windows --release --no-pub \
+            "--dart-define=RUSHBORN_LAUNCHER_VERSION=$VERSION" \
+            "--dart-define=RUSHBORN_SIGNING_KEYS=$keys" \
+            "--dart-define=RUSHBORN_LAUNCHER_MANIFEST_URL=$manifest_url" \
+            "--dart-define=RUSHBORN_LAUNCHER_DISTRIBUTION=main"
+          mkdir -p ../package
+          cp -R build/windows/x64/runner/Release/. ../package/
+          if [[ -f ../package/RushbornLauncher.exe ]]; then
+            :
+          elif [[ -f ../package/rushborn_launcher.exe ]]; then
+            mv ../package/rushborn_launcher.exe ../package/RushbornLauncher.exe
+          else
+            echo "RushbornLauncher.exe was not produced" >&2
+            exit 1
+          fi
+          dart compile exe \
+            "--define=RUSHBORN_SIGNING_KEYS=$keys" \
+            "--define=RUSHBORN_LAUNCHER_VERSION=$VERSION" \
+            "--define=RUSHBORN_LAUNCHER_MANIFEST_URL=$manifest_url" \
+            "--define=RUSHBORN_LAUNCHER_DISTRIBUTION=main" \
+            bin/update.dart -o ../package/RushbornUpdater.exe
+          if [[ ! -f config/servers.json ]]; then
+            echo "config/servers.json is missing in the launcher source" >&2
+            exit 1
+          fi
+          mkdir -p ../package/config
+          cp config/servers.json ../package/config/servers.json
+          if [[ -n "${RUSHBORN_SERVERS_JSON:-}" ]]; then
+            printf '%s\n' "$RUSHBORN_SERVERS_JSON" > ../package/config/servers.json
+          fi
+
+      - name: Sign server configuration
+        shell: bash
+        env:
+          RUSHBORN_SIGNING_KEY_ID: ${{ vars.RUSHBORN_SIGNING_KEY_ID }}
+          RUSHBORN_SIGNING_PRIVATE_KEY: ${{ secrets.RUSHBORN_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEY_ID:?Configure RUSHBORN_SIGNING_KEY_ID}"
+          : "${RUSHBORN_SIGNING_PRIVATE_KEY:?Configure RUSHBORN_SIGNING_PRIVATE_KEY}"
+          python tools/release.py sign-config \
+            --input package/config/servers.json \
+            --output package/config/servers.json.sig
+
+      - name: Sign launcher executables with Authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Warning "WINDOWS_CERTIFICATE is not configured; skipping Authenticode."
+            exit 0
+          }
+          $cert = Join-Path $env:RUNNER_TEMP rushborn.pfx
+          try {
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName | Select-Object -Last 1
+            if (-not $tool) { throw "signtool.exe was not found" }
+            Get-ChildItem package -Filter *.exe -Recurse | ForEach-Object {
+              & $tool.FullName sign /fd SHA256 /f $cert /p $env:WINDOWS_CERTIFICATE_PASSWORD `
+                /tr http://timestamp.digicert.com /td SHA256 $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode failed for $($_.FullName)" }
+            }
+          } finally {
+            Remove-Item $cert -ErrorAction SilentlyContinue
+          }
+
+      - name: Build initial installer
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          iscc=""
+          for candidate in \
+            "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" \
+            "/c/Program Files/Inno Setup 6/ISCC.exe"; do
+            if [[ -f "$candidate" ]]; then iscc="$candidate"; break; fi
+          done
+          if [[ -z "$iscc" ]]; then
+            choco install innosetup --no-progress -y
+            for candidate in \
+              "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" \
+              "/c/Program Files/Inno Setup 6/ISCC.exe"; do
+              if [[ -f "$candidate" ]]; then iscc="$candidate"; break; fi
+            done
+          fi
+          if [[ -z "$iscc" ]]; then
+            echo "Inno Setup compiler was not found" >&2
+            exit 1
+          fi
+          "$iscc" \
+            "/DSourceDir=$(cygpath -w "$PWD/package")" \
+            "/DOutputDir=$(cygpath -w "$PWD/release")" \
+            "/DAppVersion=$VERSION" \
+            installer/rushborn.iss
+          test -f release/RushbornSetup.exe
+
+      - name: Sign installer with Authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Warning "WINDOWS_CERTIFICATE is not configured; skipping Authenticode."
+            exit 0
+          }
+          $cert = Join-Path $env:RUNNER_TEMP rushborn.pfx
+          try {
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+              Sort-Object FullName | Select-Object -Last 1
+            if (-not $tool) { throw "signtool.exe was not found" }
+            & $tool.FullName sign /fd SHA256 /f $cert /p $env:WINDOWS_CERTIFICATE_PASSWORD `
+              /tr http://timestamp.digicert.com /td SHA256 release/RushbornSetup.exe
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode failed for RushbornSetup.exe" }
+          } finally {
+            Remove-Item $cert -ErrorAction SilentlyContinue
+          }
+
+      - name: Build signed manifest and object packs
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RUSHBORN_SIGNING_KEY_ID: ${{ vars.RUSHBORN_SIGNING_KEY_ID }}
+          RUSHBORN_SIGNING_PRIVATE_KEY: ${{ secrets.RUSHBORN_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${RUSHBORN_SIGNING_KEY_ID:?Configure RUSHBORN_SIGNING_KEY_ID}"
+          : "${RUSHBORN_SIGNING_PRIVATE_KEY:?Configure RUSHBORN_SIGNING_PRIVATE_KEY}"
+          python tools/release.py build \
+            --root package \
+            --output release \
+            --product launcher \
+            --distribution main \
+            --platform windows-x64 \
+            --version "$VERSION" \
+            --release "$GITHUB_RUN_NUMBER" \
+            --tag "$TAG" \
+            --assets-base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            --entrypoint RushbornLauncher.exe \
+            --minimum-launcher "$VERSION" \
+            --previous manifests/launcher/windows-x64.json \
+            --extra-asset "$PWD/release/RushbornSetup.exe"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          NOTES: ${{ steps.meta.outputs.notes }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          assets=(
+            release/manifest.json
+            release/checksums.sha256
+            release/RushbornSetup.exe
+          )
+          while IFS= read -r -d '' pack; do
+            assets+=("$pack")
+          done < <(find release -maxdepth 1 -name 'objects-*.pack' -print0)
+          gh release create "$TAG" "${assets[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Rushborn Launcher $VERSION" \
+            --notes "$NOTES" \
+            --latest=false
+
+      - name: Publish signed manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp release/manifest.json manifests/launcher/windows-x64.json
+          git config user.name "rushborn-release"
+          git config user.email "release@users.noreply.github.com"
+          git add manifests/launcher/windows-x64.json
+          git commit -m "release: launcher ${{ steps.meta.outputs.version }}"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 3))
+          done
+          echo "Unable to publish the launcher manifest" >&2
+          exit 1

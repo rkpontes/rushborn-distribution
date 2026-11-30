@@ -1,0 +1,8 @@
+{
+  "release": 0,
+  "status": "unpublished",
+  "product": "game",
+  "distribution": "standard",
+  "platform": "windows-x64",
+  "note": "Substituido pelo workflow Publish game (Windows x64) na primeira release assinada."
+}

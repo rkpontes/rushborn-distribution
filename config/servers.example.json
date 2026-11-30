@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "default_server_id": "south-america-01",
+  "servers": [
+    {
+      "id": "south-america-01",
+      "name": "South America",
+      "region": "BR",
+      "description": "Servidor da America do Sul",
+      "distribution": "standard",
+      "api_url": "https://api.example.com",
+      "game_url": "wss://game.example.com/game",
+      "manifest_url": "https://raw.githubusercontent.com/rkpontes/rushborn-distribution/main/manifests/game/standard/windows-x64.json",
+      "enabled": true
+    }
+  ]
+}
