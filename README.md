@@ -178,7 +178,7 @@ Variables do repositório ou do environment `distribution`:
 | `RUSHBORN_SIGNING_KEYS` | JSON das chaves públicas, com módulo RSA em hexadecimal |
 | `RUSHBORN_LAUNCHER_SOURCE` | Opcional; padrão `rkpontes/trinity-launcher-flutter` |
 | `RUSHBORN_GAME_SOURCE` | Opcional; padrão `rkpontes/trinity-godot` |
-| `RUSHBORN_SERVERS_JSON` | Opcional; conteúdo de `config/servers.json` para a release |
+| `RUSHBORN_SERVERS_JSON` | Opcional; conteúdo de `config/servers.json` (schema 2) para a release |
 | `RUSHBORN_SERVER_PROTOCOL` | Opcional; protocolo implantado, conferido contra o jogo |
 
 Secrets:
@@ -223,7 +223,10 @@ assina com Authenticode quando o certificado está configurado, gera
 `RushbornSetup.exe`, assina o manifesto, publica a release `launcher-v1.0.0` e
 atualiza `manifests/launcher/windows-x64.json`. Se `RUSHBORN_SERVERS_JSON`
 estiver definido, ele substitui o `config/servers.json` do código-fonte apenas
-no pacote publicado; o arquivo é assinado pelo workflow.
+no pacote publicado; o arquivo é assinado pelo workflow. Use o schema `2`
+(veja `config/servers.example.json`): `game_manifest_url` aponta para o
+manifesto assinado do jogo e `servers` contém apenas os endpoints dos
+servidores.
 
 Também é possível publicar com `git tag launcher-v1.0.0 && git push origin
 launcher-v1.0.0`. Nesse caso a revisão do launcher é `main`; para builds
@@ -263,14 +266,21 @@ correspondente em `RUSHBORN_SIGNING_KEYS` e a configuração de servidores em
 
 ## Servidores e distribuições
 
-Cada servidor em `config/servers.json` aponta para um `manifest_url` assinado.
-Vários servidores podem compartilhar a mesma distribuição de jogo, e servidores
-diferentes podem usar distribuições diferentes. O seletor de servidor do
-launcher não altera a origem da autoatualização do launcher.
+`config/servers.json` (schema `2`) separa o download do jogo da escolha de
+servidor:
 
-O arquivo `config/servers.example.json` serve de referência. Antes da primeira
-release pública, ajuste as URLs de API, jogo e manifesto no arquivo
-`config/servers.json` do repositório do launcher e faça o commit.
+- `game_manifest_url` é a única origem do build: o launcher baixa e atualiza o
+  cliente a partir desse manifesto assinado, mesmo sem servidor configurado.
+  Aceita o marcador `{platform}`.
+- Cada item de `servers` declara `id`, `name`, `region`, `description`,
+  `api_url`, `game_url` e `enabled`. O seletor troca apenas API/WebSocket e o
+  protocolo é conferido contra o catálogo do servidor.
+
+O seletor de servidor do launcher não altera a origem da autoatualização do
+launcher. O arquivo `config/servers.example.json` serve de referência; defina a
+lista de produção na variable `RUSHBORN_SERVERS_JSON` para que o workflow
+`Publish launcher` empacote e assine essa configuração. Sem a variable, o
+workflow usa o `config/servers.json` do código-fonte do launcher.
 
 ## Limitações desta etapa
 
