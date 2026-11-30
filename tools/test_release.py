@@ -194,6 +194,29 @@ class ReleaseTest(unittest.TestCase):
             release.check_version(previous, "1.2.0", 10)
         release.check_version(previous, "1.2.1", 10)
 
+    def test_check_version_orders_prereleases(self):
+        previous = Path(self.folder.name) / "prerelease.json"
+        previous.write_text(
+            json.dumps({"release": 9, "version": "0.0.1-development.0"})
+        )
+        with self.assertRaises(SystemExit):
+            release.check_version(previous, "0.0.1-development.0", 10)
+        with self.assertRaises(SystemExit):
+            release.check_version(previous, "0.0.1-development", 10)
+        with self.assertRaises(SystemExit):
+            release.check_version(previous, "0.0.1-development.0+build.5", 10)
+        release.check_version(previous, "0.0.1-development.1", 10)
+        release.check_version(previous, "0.0.1-development.10", 10)
+        release.check_version(previous, "0.0.1", 10)
+        release.check_version(previous, "0.0.2-development.0", 10)
+        previous.write_text(json.dumps({"release": 9, "version": "1.0.0-rc.2"}))
+        with self.assertRaises(SystemExit):
+            release.check_version(previous, "1.0.0-rc.2", 10)
+        with self.assertRaises(SystemExit):
+            release.check_version(previous, "1.0.0-rc.1", 10)
+        release.check_version(previous, "1.0.0-rc.10", 10)
+        release.check_version(previous, "1.0.0", 10)
+
     def test_check_key_matches_public_map(self):
         modulus = subprocess.run(
             ["openssl", "rsa", "-noout", "-modulus"],

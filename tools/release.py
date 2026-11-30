@@ -229,6 +229,19 @@ def read_manifest(path: Path) -> dict[str, object] | None:
         return None
 
 
+def version_key(value: str) -> tuple:
+    core = value.split("+", 1)[0]
+    core, _, prerelease = core.partition("-")
+    major, minor, patch = (int(part) for part in core.split("."))
+    if not prerelease:
+        return (major, minor, patch, 1, ())
+    identifiers = tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in prerelease.split(".")
+    )
+    return (major, minor, patch, 0, identifiers)
+
+
 def check_version(current: Path, version: str, release: int) -> None:
     previous = read_manifest(current)
     if previous is None:
@@ -239,9 +252,7 @@ def check_version(current: Path, version: str, release: int) -> None:
         raise SystemExit("Current manifest has an invalid version")
     if not SEMVER.fullmatch(version):
         raise SystemExit("Invalid version")
-    current_version = tuple(int(part) for part in re.split(r"[.+-]", str(previous["version"]))[:3])
-    next_version = tuple(int(part) for part in re.split(r"[.+-]", version)[:3])
-    if next_version <= current_version:
+    if version_key(version) <= version_key(str(previous["version"])):
         raise SystemExit(f"Version {version} must be greater than {previous['version']}")
     if release <= int(previous.get("release", 0)):
         raise SystemExit(f"Release {release} is not greater than {previous.get('release', 0)}")
