@@ -241,7 +241,7 @@ jobs:
             echo "Inno Setup compiler was not found" >&2
             exit 1
           fi
-          "$iscc" \
+          MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" \
             "/DSourceDir=$(cygpath -w "$PWD/package")" \
             "/DOutputDir=$(cygpath -w "$PWD/release")" \
             "/DAppVersion=$VERSION" \
