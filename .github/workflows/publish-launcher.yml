@@ -142,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           : "${RUSHBORN_SIGNING_KEYS:?Configure the RUSHBORN_SIGNING_KEYS variable}"
-          keys=$(python -c "import base64,os;print(base64.b64encode(os.environ['RUSHBORN_SIGNING_KEYS'].encode()).decode())")
+          keys=$(python -c "import base64,os;print(base64.b64encode(os.environ['RUSHBORN_SIGNING_KEYS'].encode()).decode())" | tr -d '\r\n')
           manifest_url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/manifests/launcher/windows-x64.json"
           cd source
           flutter config --enable-windows-desktop
