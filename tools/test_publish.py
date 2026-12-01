@@ -59,6 +59,8 @@ class PublishTest(unittest.TestCase):
         invalid = [
             [],
             [{"id": "a", "name": "A", "endpoint": "http://play.example.com"}],
+            [{"id": "a", "name": "A", "endpoint": "http://8.8.8.8:9082"}],
+            [{"id": "a", "name": "A", "endpoint": "http://127.0.0.2:9082"}],
             [{"id": "a", "name": "A", "endpoint": "https://user:pw@play.example.com"}],
             [{"id": "a", "name": "A", "endpoint": "https://play.example.com", "token": "x"}],
             [{"id": "a", "name": "A", "endpoint": "https://play.example.com", "game_endpoint": "ws://x/game"}],
@@ -69,12 +71,34 @@ class PublishTest(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=value):
                 publish.servers(self.root / "bad.json")
 
-    def manifest(self, previous=""):
+    def test_local_servers_may_use_plain_http(self):
+        value = [{"id": "local", "name": "Local", "endpoint": "http://127.0.0.1:9082",
+                  "game_endpoint": "ws://127.0.0.1:9080/game"},
+                 {"id": "lan", "name": "LAN", "endpoint": "http://192.168.0.10:9082"}]
+        (self.root / "local.json").write_text(json.dumps(value))
+        self.assertEqual(publish.servers(self.root / "local.json"), value)
+        self.assertTrue(all(map(publish.local, value)))
+        self.assertFalse(publish.local(SERVERS[0]))
+
+    def test_status_skips_local_servers(self):
+        local = {"id": "local", "name": "Local", "endpoint": "http://127.0.0.1:9082"}
+
+        def unreachable(_):
+            raise OSError("refused")
+        self.assertEqual(publish.check_status([local], 4, GAME, fetch=unreachable, attempts=1), "")
+        good = {"online": True, "protocol": 4, "client_revision": GAME, "server_revision": SERVER}
+        self.assertEqual(publish.check_status([local, SERVERS[0]], 4, GAME, fetch=lambda _: good, attempts=1), SERVER)
+
+    def test_manifest_without_deployed_server(self):
+        value = self.manifest(server_commit="")
+        self.assertNotIn("server", value)
+
+    def manifest(self, previous="", server_commit=SERVER):
         args = argparse.Namespace(
             release="0.1.1", tag="v0.1.1", repository="rkpontes/rushborn-distribution",
             wire=self.root / "match_wire.gd", game=self.root / publish.GAME_ASSET, game_commit=GAME,
             launcher=self.root / publish.LAUNCHER_ASSET, launcher_commit=LAUNCHER,
-            servers=self.root / "servers.json", server_commit=SERVER, output=self.root / "manifest.json",
+            servers=self.root / "servers.json", server_commit=server_commit, output=self.root / "manifest.json",
             previous=previous,
         )
         return publish.manifest(args)

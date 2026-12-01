@@ -1,6 +1,7 @@
 """Small, dependency-free helpers for the Publish Rushborn workflow."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import re
 import sys
@@ -67,9 +68,9 @@ def servers(path):
             fail(f"invalid or duplicated server id {identifier!r}")
         if not isinstance(name, str) or not name.strip():
             fail(f"server {identifier} needs a name")
-        _public(endpoint, "https", f"server {identifier} endpoint")
+        _endpoint(endpoint, "https", f"server {identifier} endpoint")
         if "game_endpoint" in item:
-            _public(item["game_endpoint"], "wss", f"server {identifier} game_endpoint")
+            _endpoint(item["game_endpoint"], "wss", f"server {identifier} game_endpoint")
         for optional in ("region", "description"):
             if optional in item and not isinstance(item[optional], str):
                 fail(f"server {identifier} {optional} must be text")
@@ -77,12 +78,25 @@ def servers(path):
     return value
 
 
-def _public(value, scheme, label):
+def local(entry):
+    """127.0.0.1 or private LAN (as the launcher accepts) are development servers CI cannot reach."""
+    try:
+        address = ipaddress.IPv4Address(urlsplit(entry["endpoint"]).hostname or "")
+    except ValueError:
+        return False
+    return str(address) == "127.0.0.1" or any(address in ipaddress.IPv4Network(network)
+                                              for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def _endpoint(value, scheme, label):
     if not isinstance(value, str):
         fail(f"{label} is missing")
     parts = urlsplit(value)
-    if parts.scheme != scheme or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
-        fail(f"{label} must be a public {scheme}:// URL")
+    insecure = {"https": "http", "wss": "ws"}[scheme]
+    if not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        fail(f"{label} must be a plain {scheme}:// URL")
+    if parts.scheme != scheme and not (parts.scheme == insecure and local({"endpoint": value})):
+        fail(f"{label} must use {scheme}:// (plain {insecure}:// only for loopback or private LAN hosts)")
 
 
 def plan(previous, tags, game_commit, launcher_commit, requested=""):
@@ -121,11 +135,12 @@ def manifest(args):
         "game": package(args.repository, args.tag, args.game, args.game_commit, previous.get("game")),
         "launcher": package(args.repository, args.tag, args.launcher, args.launcher_commit, previous.get("launcher")),
         "servers": servers(args.servers),
-        "server": {"commit": args.server_commit},
     }
     parse_release(value["release"])
-    if not COMMIT.fullmatch(args.server_commit):
-        fail("invalid server commit")
+    if args.server_commit:
+        if not COMMIT.fullmatch(args.server_commit):
+            fail("invalid server commit")
+        value["server"] = {"commit": args.server_commit}
     Path(args.output).write_text(json.dumps(value, indent=2) + "\n")
     return value
 
@@ -138,9 +153,15 @@ def fetch_status(endpoint):
 
 
 def check_status(entries, wire_protocol, game_commit, fetch=fetch_status, attempts=30, delay=10):
-    """Every server must be online and run the protocol and client being published."""
+    """Every public server must be online and run the protocol and client being published.
+
+    Returns the server commit, or "" when the list only has local servers."""
+    public = [entry for entry in entries if not local(entry)]
+    if not public:
+        print("No public servers: skipping the server check")
+        return ""
     revisions = set()
-    for entry in entries:
+    for entry in public:
         problem = "unreachable"
         for attempt in range(attempts):
             try:
@@ -201,13 +222,16 @@ def main(argv=None):
     p.add_argument("path")
     p = commands.add_parser("manifest")
     for name in ("release", "tag", "repository", "wire", "game", "game-commit", "launcher",
-                 "launcher-commit", "servers", "server-commit", "output"):
+                 "launcher-commit", "servers", "output"):
         p.add_argument(f"--{name}", required=True)
+    p.add_argument("--server-commit", default="")
     p.add_argument("--previous", default="")
     p = commands.add_parser("status")
     p.add_argument("--servers", required=True)
     p.add_argument("--wire", required=True)
     p.add_argument("--game-commit", required=True)
+    p = commands.add_parser("public-servers")
+    p.add_argument("path")
     p = commands.add_parser("gui-subsystem")
     p.add_argument("path")
     args = parser.parse_args(argv)
@@ -225,6 +249,8 @@ def main(argv=None):
         manifest(args)
     elif args.command == "status":
         outputs({"server_commit": check_status(servers(args.servers), protocol(args.wire), args.game_commit)})
+    elif args.command == "public-servers":
+        print(sum(not local(entry) for entry in servers(args.path)))
     elif args.command == "gui-subsystem":
         gui_subsystem(args.path)
     return 0
