@@ -1,0 +1,345 @@
+name: Publish Rushborn
+run-name: Publish Rushborn ${{ inputs.version || '(next patch)' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version X.Y.Z (empty = next patch)
+        default: ""
+        type: string
+      godot_ref:
+        description: trinity-godot branch, tag or commit
+        default: main
+        type: string
+      server_ref:
+        description: trinity-server branch (the deploy workflow runs from it)
+        default: main
+        type: string
+      launcher_ref:
+        description: trinity-launcher-flutter branch, tag or commit
+        default: main
+        type: string
+      deploy_server:
+        description: Build and deploy the server for this game build
+        default: true
+        type: boolean
+      notes:
+        description: Release notes
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: publish-rushborn
+  cancel-in-progress: false
+
+env:
+  ENGINE: 4.7.2
+  FLUTTER_VERSION: 3.50.1
+  GODOT_REPOSITORY: rkpontes/trinity-godot
+  SERVER_REPOSITORY: rkpontes/trinity-server
+  LAUNCHER_REPOSITORY: rkpontes/trinity-launcher-flutter
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      tag: ${{ steps.plan.outputs.tag }}
+      previous: ${{ steps.plan.outputs.previous }}
+      reuse_game: ${{ steps.plan.outputs.reuse_game }}
+      reuse_launcher: ${{ steps.plan.outputs.reuse_launcher }}
+      game_commit: ${{ steps.refs.outputs.game_commit }}
+      launcher_commit: ${{ steps.refs.outputs.launcher_commit }}
+      protocol: ${{ steps.plan.outputs.protocol }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve source commits
+        id: refs
+        env:
+          GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          GODOT_REF: ${{ inputs.godot_ref }}
+          SERVER_REF: ${{ inputs.server_ref }}
+          LAUNCHER_REF: ${{ inputs.launcher_ref }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure the RUSHBORN_SOURCE_TOKEN secret}"
+          resolve() { gh api "repos/$1/commits/$2" --jq .sha; }
+          echo "game_commit=$(resolve "$GODOT_REPOSITORY" "$GODOT_REF")" >> "$GITHUB_OUTPUT"
+          echo "launcher_commit=$(resolve "$LAUNCHER_REPOSITORY" "$LAUNCHER_REF")" >> "$GITHUB_OUTPUT"
+          resolve "$SERVER_REPOSITORY" "$SERVER_REF" >/dev/null
+      - name: Read the protocol from the game source
+        env:
+          GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          COMMIT: ${{ steps.refs.outputs.game_commit }}
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GODOT_REPOSITORY/contents/scripts/network/match_wire.gd?ref=$COMMIT" > "$RUNNER_TEMP/match_wire.gd"
+      - name: Plan release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          GAME: ${{ steps.refs.outputs.game_commit }}
+          LAUNCHER: ${{ steps.refs.outputs.launcher_commit }}
+        run: |
+          set -euo pipefail
+          python3 tools/publish.py servers servers.json
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false) | .tag_name' > "$RUNNER_TEMP/tags"
+          if gh release download --repo "$GITHUB_REPOSITORY" --pattern manifest.json \
+            --dir "$RUNNER_TEMP/previous"; then
+            previous="$RUNNER_TEMP/previous/manifest.json"
+          else
+            previous=""
+          fi
+          python3 tools/publish.py plan --previous "$previous" --tags "$RUNNER_TEMP/tags" \
+            --game-commit "$GAME" --launcher-commit "$LAUNCHER" --version "$VERSION" | tee -a "$GITHUB_OUTPUT"
+          echo "protocol=$(python3 tools/publish.py protocol "$RUNNER_TEMP/match_wire.gd")" | tee -a "$GITHUB_OUTPUT"
+
+  game:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reuse the previous game package
+        if: needs.plan.outputs.reuse_game == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: v${{ needs.plan.outputs.previous }}
+        run: gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern Rushborn-Windows.zip --dir package
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.reuse_game != 'true'
+        with:
+          repository: ${{ env.GODOT_REPOSITORY }}
+          ref: ${{ needs.plan.outputs.game_commit }}
+          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          path: source
+          persist-credentials: false
+      - name: Install verified Godot editor and templates
+        if: needs.plan.outputs.reuse_game != 'true'
+        run: |
+          set -euo pipefail
+          release="Godot_v${ENGINE}-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/${ENGINE}-stable"
+          editor="${release}_linux.x86_64.zip"
+          templates="${release}_export_templates.tpz"
+          template_home="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates"
+          mkdir -p "$RUNNER_TEMP/godot" "$template_home"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for artifact in "$editor" "$templates"; do
+            curl -fsSL --retry 3 "$base/$artifact" -o "$artifact"
+            awk -v artifact="$artifact" '$2 == artifact || $2 == "*" artifact' SHA512-SUMS.txt | sha512sum -c
+          done
+          unzip -q "$editor"
+          unzip -q "$templates"
+          mv templates "$template_home/${ENGINE}.stable"
+          echo "GODOT=$RUNNER_TEMP/godot/${editor%.zip}" >> "$GITHUB_ENV"
+      - name: Export Windows game
+        if: needs.plan.outputs.reuse_game != 'true'
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 tools/harness.py export windows --release
+          test -f build/windows/rushborn.exe
+          mkdir -p ../package
+          (cd build/windows && zip -qr -X ../../../package/Rushborn-Windows.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game
+          path: package/Rushborn-Windows.zip
+          if-no-files-found: error
+
+  launcher:
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.reuse_launcher == 'true' && 'ubuntu-latest' || 'windows-latest' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Reuse the previous launcher package
+        if: needs.plan.outputs.reuse_launcher == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: v${{ needs.plan.outputs.previous }}
+        run: gh release download "$PREVIOUS" --repo "$GITHUB_REPOSITORY" --pattern Rushborn-Launcher-Windows.zip --dir package
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.reuse_launcher != 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.reuse_launcher != 'true'
+        with:
+          repository: ${{ env.LAUNCHER_REPOSITORY }}
+          ref: ${{ needs.plan.outputs.launcher_commit }}
+          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          path: source
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        if: needs.plan.outputs.reuse_launcher != 'true'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Test and build the launcher
+        if: needs.plan.outputs.reuse_launcher != 'true'
+        working-directory: source
+        env:
+          COMMIT: ${{ needs.plan.outputs.launcher_commit }}
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter test
+          flutter build windows --release --no-pub "--dart-define=RUSHBORN_COMMIT=$COMMIT"
+          dart compile exe bin/bootstrap.dart -o build/RushbornLauncher.exe
+          python ../tools/publish.py gui-subsystem build/RushbornLauncher.exe
+          mkdir -p ../stage/launcher ../package
+          cp build/RushbornLauncher.exe ../stage/
+          cp -R build/windows/x64/runner/Release/. ../stage/launcher/
+          test -f ../stage/launcher/RushbornLauncherUI.exe
+      - name: Zip the launcher
+        if: needs.plan.outputs.reuse_launcher != 'true'
+        run: python -c "import shutil; shutil.make_archive('package/Rushborn-Launcher-Windows', 'zip', 'stage')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher
+          path: package/Rushborn-Launcher-Windows.zip
+          if-no-files-found: error
+
+  server:
+    needs: [plan, game, launcher]
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.status.outputs.server_commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, test and deploy the server for this game build
+        if: inputs.deploy_server
+        env:
+          GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          REF: ${{ inputs.server_ref }}
+          CLIENT: ${{ needs.plan.outputs.game_commit }}
+          REQUEST: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$SERVER_REPOSITORY/actions/workflows/server.yaml/dispatches" \
+            -f ref="$REF" -f "inputs[client_ref]=$CLIENT" -F "inputs[deploy]=true" -f "inputs[request]=$REQUEST"
+          title="Rushborn server $REQUEST"
+          run=""
+          for _ in $(seq 60); do
+            run=$(gh api "repos/$SERVER_REPOSITORY/actions/workflows/server.yaml/runs?event=workflow_dispatch&per_page=20" \
+              --jq ".workflow_runs[] | select(.display_title == \"$title\") | .id" | head -n1)
+            [[ -n "$run" ]] && break
+            sleep 5
+          done
+          : "${run:?The server workflow did not start}"
+          echo "https://github.com/$SERVER_REPOSITORY/actions/runs/$run"
+          while true; do
+            state=$(gh api "repos/$SERVER_REPOSITORY/actions/runs/$run" --jq '.status + " " + (.conclusion // "")')
+            [[ "$state" == completed* ]] && break
+            sleep 20
+          done
+          [[ "$state" == "completed success" ]] || { echo "Server workflow ended as: $state" >&2; exit 1; }
+      - name: Download the game protocol
+        env:
+          GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          COMMIT: ${{ needs.plan.outputs.game_commit }}
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GODOT_REPOSITORY/contents/scripts/network/match_wire.gd?ref=$COMMIT" > "$RUNNER_TEMP/match_wire.gd"
+      - name: Check every published server
+        id: status
+        env:
+          GAME: ${{ needs.plan.outputs.game_commit }}
+        run: |
+          python3 tools/publish.py status --servers servers.json --wire "$RUNNER_TEMP/match_wire.gd" \
+            --game-commit "$GAME" | tee -a "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [plan, game, launcher, server]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: package
+          merge-multiple: true
+      - name: Download the game protocol and previous manifest
+        env:
+          GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          DIST_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.game_commit }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GODOT_REPOSITORY/contents/scripts/network/match_wire.gd?ref=$COMMIT" > "$RUNNER_TEMP/match_wire.gd"
+          if [[ -n "$PREVIOUS" ]]; then
+            GH_TOKEN="$DIST_TOKEN" gh release download "v$PREVIOUS" --repo "$GITHUB_REPOSITORY" \
+              --pattern manifest.json --dir "$RUNNER_TEMP/previous"
+          fi
+      - name: Write manifest
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+          GAME: ${{ needs.plan.outputs.game_commit }}
+          LAUNCHER: ${{ needs.plan.outputs.launcher_commit }}
+          SERVER: ${{ needs.server.outputs.commit }}
+        run: |
+          set -euo pipefail
+          previous=""
+          [[ -n "$PREVIOUS" ]] && previous="$RUNNER_TEMP/previous/manifest.json"
+          python3 tools/publish.py manifest --release "$RELEASE" --tag "$TAG" --repository "$GITHUB_REPOSITORY" \
+            --wire "$RUNNER_TEMP/match_wire.gd" --servers servers.json --previous "$previous" \
+            --game package/Rushborn-Windows.zip --game-commit "$GAME" \
+            --launcher package/Rushborn-Launcher-Windows.zip --launcher-commit "$LAUNCHER" \
+            --server-commit "$SERVER" --output package/manifest.json
+          cat package/manifest.json
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          RELEASE: ${{ needs.plan.outputs.release }}
+          NOTES: ${{ inputs.notes }}
+          GAME: ${{ needs.plan.outputs.game_commit }}
+          LAUNCHER: ${{ needs.plan.outputs.launcher_commit }}
+          SERVER: ${{ needs.server.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # A draft left by a failed attempt is replaced; a published release is never touched.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .draft")
+          if [[ "$existing" == "false" ]]; then echo "$TAG is already published" >&2; exit 1; fi
+          if [[ "$existing" == "true" ]]; then gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true; fi
+          body=$(printf '%s\n\nGame: %s/commit/%s\nServer: %s/commit/%s\nLauncher: %s/commit/%s\n' \
+            "${NOTES:-Rushborn $RELEASE}" "$GODOT_REPOSITORY" "$GAME" "$SERVER_REPOSITORY" "$SERVER" \
+            "$LAUNCHER_REPOSITORY" "$LAUNCHER")
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Rushborn $RELEASE" --notes "$body" \
+            package/Rushborn-Windows.zip package/Rushborn-Launcher-Windows.zip package/manifest.json
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - name: Verify anonymous download
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          for _ in $(seq 10); do
+            if curl -fsSL "$base/manifest.json" -o latest.json && cmp -s latest.json package/manifest.json; then break; fi
+            sleep 6
+          done
+          cmp package/manifest.json latest.json
+          for asset in Rushborn-Windows.zip Rushborn-Launcher-Windows.zip; do
+            curl -fsSL "$base/$asset" | sha256sum | cut -d' ' -f1 > got
+            sha256sum "package/$asset" | cut -d' ' -f1 | cmp - got
+          done
+          echo "Published $(jq -r .release package/manifest.json)"
