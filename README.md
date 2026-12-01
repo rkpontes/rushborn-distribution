@@ -177,6 +177,7 @@ Variables do repositório ou do environment `distribution`:
 | `RUSHBORN_SIGNING_KEY_ID` | Identificador da chave, por exemplo `release-1` |
 | `RUSHBORN_SIGNING_KEYS` | JSON das chaves públicas, com módulo RSA em hexadecimal |
 | `RUSHBORN_LAUNCHER_SOURCE` | Opcional; padrão `rkpontes/trinity-launcher-flutter` |
+| `RUSHBORN_FLUTTER_VERSION` | Opcional; SDK do launcher, padrão `3.50.1` (compatível com o lockfile) |
 | `RUSHBORN_GAME_SOURCE` | Opcional; padrão `rkpontes/trinity-godot` |
 | `RUSHBORN_SERVERS_JSON` | Opcional; conteúdo de `config/servers.json` (schema 2) para a release |
 | `RUSHBORN_SERVER_PROTOCOL` | Opcional; protocolo implantado, conferido contra o jogo |
