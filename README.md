@@ -179,7 +179,7 @@ Variables do repositório ou do environment `distribution`:
 | `RUSHBORN_LAUNCHER_SOURCE` | Opcional; padrão `rkpontes/trinity-launcher-flutter` |
 | `RUSHBORN_FLUTTER_VERSION` | Opcional; SDK do launcher, padrão `3.50.1` (compatível com o lockfile) |
 | `RUSHBORN_GAME_SOURCE` | Opcional; padrão `rkpontes/trinity-godot` |
-| `RUSHBORN_SERVERS_JSON` | Opcional; conteúdo de `config/servers.json` (schema 2) para a release |
+| `RUSHBORN_SERVERS_JSON` | Opcional; lista `servers` (schema 2) da release; o `game_manifest_url` é sempre o manifesto do jogo na `main` |
 | `RUSHBORN_SERVER_PROTOCOL` | Opcional; protocolo implantado, conferido contra o jogo |
 
 Secrets:
@@ -223,10 +223,11 @@ launcher. O workflow compila `RushbornLauncher.exe` e `RushbornUpdater.exe`,
 assina com Authenticode quando o certificado está configurado, gera
 `RushbornSetup.exe`, assina o manifesto, publica a release `launcher-v1.0.0` e
 atualiza `manifests/launcher/windows-x64.json`. Se `RUSHBORN_SERVERS_JSON`
-estiver definido, ele substitui o `config/servers.json` do código-fonte apenas
-no pacote publicado; o arquivo é assinado pelo workflow. Use o schema `2`
-(veja `config/servers.example.json`): `game_manifest_url` aponta para o
-manifesto assinado do jogo e `servers` contém apenas os endpoints dos
+estiver definido, ele fornece a lista `servers` do `config/servers.json` no
+pacote publicado; o `game_manifest_url` é sempre fixado para
+`https://raw.githubusercontent.com/<repo>/main/manifests/game/standard/windows-x64.json`.
+O arquivo é assinado pelo workflow. Use o schema `2` (veja
+`config/servers.example.json`): `servers` contém apenas os endpoints dos
 servidores.
 
 Também é possível publicar com `git tag launcher-v1.0.0 && git push origin
@@ -278,10 +279,11 @@ servidor:
   protocolo é conferido contra o catálogo do servidor.
 
 O seletor de servidor do launcher não altera a origem da autoatualização do
-launcher. O arquivo `config/servers.example.json` serve de referência; defina a
-lista de produção na variable `RUSHBORN_SERVERS_JSON` para que o workflow
-`Publish launcher` empacote e assine essa configuração. Sem a variable, o
-workflow usa o `config/servers.json` do código-fonte do launcher.
+launcher. O `game_manifest_url` do pacote publicado também é sempre fixado pelo
+workflow para o manifesto do jogo na `main`; a variable
+`RUSHBORN_SERVERS_JSON` define apenas a lista `servers`. Sem a variable, o
+workflow usa o `config/servers.json` do código-fonte do launcher, que já aponta
+para o manifesto do GitHub.
 
 ## Limitações desta etapa
 
