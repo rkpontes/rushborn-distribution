@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "local",
+    "name": "Servidor local (make dev)",
+    "region": "DEV",
+    "description": "Servidor de desenvolvimento rodando nesta mesma máquina com make dev.",
+    "endpoint": "http://127.0.0.1:9082",
+    "game_endpoint": "ws://127.0.0.1:9080/game"
+  }
+]

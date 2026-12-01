@@ -21,7 +21,7 @@ on:
         default: main
         type: string
       deploy_server:
-        description: Build and deploy the server for this game build
+        description: Build and deploy the server (skipped when servers.json only lists local servers)
         default: true
         type: boolean
       notes:
@@ -220,8 +220,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Count public servers
+        id: servers
+        run: echo "public=$(python3 tools/publish.py public-servers servers.json)" | tee -a "$GITHUB_OUTPUT"
       - name: Build, test and deploy the server for this game build
-        if: inputs.deploy_server
+        if: inputs.deploy_server && steps.servers.outputs.public != '0'
         env:
           GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
           REF: ${{ inputs.server_ref }}
@@ -322,9 +325,13 @@ jobs:
             --jq ".[] | select(.tag_name == \"$TAG\") | .draft")
           if [[ "$existing" == "false" ]]; then echo "$TAG is already published" >&2; exit 1; fi
           if [[ "$existing" == "true" ]]; then gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true; fi
-          body=$(printf '%s\n\nGame: %s/commit/%s\nServer: %s/commit/%s\nLauncher: %s/commit/%s\n' \
-            "${NOTES:-Rushborn $RELEASE}" "$GODOT_REPOSITORY" "$GAME" "$SERVER_REPOSITORY" "$SERVER" \
-            "$LAUNCHER_REPOSITORY" "$LAUNCHER")
+          body=$(printf '%s\n\nGame: %s/commit/%s\nLauncher: %s/commit/%s\n' \
+            "${NOTES:-Rushborn $RELEASE}" "$GODOT_REPOSITORY" "$GAME" "$LAUNCHER_REPOSITORY" "$LAUNCHER")
+          if [[ -n "$SERVER" ]]; then
+            body+=$(printf '\nServer: %s/commit/%s' "$SERVER_REPOSITORY" "$SERVER")
+          else
+            body+=$'\nServer: none deployed (local development servers only)'
+          fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "Rushborn $RELEASE" --notes "$body" \
             package/Rushborn-Windows.zip package/Rushborn-Launcher-Windows.zip package/manifest.json

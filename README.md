@@ -61,8 +61,16 @@ nunca é alterado. Os commits usados ficam nas notas do release e no manifesto.
 quando `game_endpoint` é informado. Nunca coloque credenciais nesse arquivo. A
 publicação falha enquanto a lista estiver vazia.
 
-Para testar um servidor local ou de LAN, crie `config/servers.local.json` ao lado
-do `RushbornLauncher.exe` com o mesmo formato (aceita `http://`).
+Servidores de desenvolvimento podem usar `http://`/`ws://` em `127.0.0.1` ou em
+IP de LAN privada (10.x, 172.16–31.x, 192.168.x). A lista atual tem só o
+servidor local do `make dev` (`http://127.0.0.1:9082`, jogo em
+`ws://127.0.0.1:9080/game`), que funciona quando servidor e launcher estão na
+mesma máquina. Enquanto não houver servidor público, o workflow não faz deploy
+nem confere status e publica só jogo e launcher; o manifesto fica sem o campo
+`server`. O servidor local precisa estar no mesmo protocolo do jogo publicado.
+
+Para trocar a lista só numa máquina, crie `config/servers.local.json` ao lado do
+`RushbornLauncher.exe` com o mesmo formato; ele substitui a lista publicada.
 
 ## Configuração única (humano)
 
@@ -105,7 +113,7 @@ A pasta pode ser movida ou copiada inteira. Para desinstalar, apague a pasta.
 | Download para no meio | Retome; o arquivo `.part` é continuado com HTTP Range |
 | "Pacote corrompido" | SHA-256 diferente do manifesto; o jogo anterior é mantido |
 | Launcher voltou à versão anterior | A nova versão não abriu em 60 s; veja `logs/bootstrap.log` |
-| Workflow falha em "Check every published server" | Servidor não está com o commit do jogo publicado; rode com `deploy_server` |
+| Workflow falha em "Check every published server" | Servidor público não está com o commit do jogo publicado; rode com `deploy_server` |
 
 ## Desenvolvimento deste repositório
 
