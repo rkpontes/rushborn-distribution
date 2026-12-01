@@ -158,7 +158,7 @@ def check_status(entries, wire_protocol, game_commit, fetch=fetch_status, attemp
     Returns the server commit, or "" when the list only has local servers."""
     public = [entry for entry in entries if not local(entry)]
     if not public:
-        print("No public servers: skipping the server check")
+        print("No public servers: skipping the server check", file=sys.stderr)
         return ""
     revisions = set()
     for entry in public:
@@ -174,7 +174,7 @@ def check_status(entries, wire_protocol, game_commit, fetch=fetch_status, attemp
                     problem = "offline"
                 else:
                     revisions.add(status.get("server_revision"))
-                    print(f"{entry['id']}: online, protocol {wire_protocol}, client {game_commit[:12]}")
+                    print(f"{entry['id']}: online, protocol {wire_protocol}, client {game_commit[:12]}", file=sys.stderr)
                     break
             except Exception as error:  # noqa: BLE001 - reported after the retries
                 problem = f"unreachable ({error})"

@@ -1,4 +1,6 @@
 import argparse
+import contextlib
+import io
 import hashlib
 import json
 import tempfile
@@ -88,6 +90,16 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(publish.check_status([local], 4, GAME, fetch=unreachable, attempts=1), "")
         good = {"online": True, "protocol": 4, "client_revision": GAME, "server_revision": SERVER}
         self.assertEqual(publish.check_status([local, SERVERS[0]], 4, GAME, fetch=lambda _: good, attempts=1), SERVER)
+
+    def test_status_command_only_writes_github_outputs(self):
+        local = [{"id": "local", "name": "Local", "endpoint": "http://127.0.0.1:9082"}]
+        (self.root / "local.json").write_text(json.dumps(local))
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            publish.main(["status", "--servers", str(self.root / "local.json"),
+                          "--wire", str(self.root / "match_wire.gd"), "--game-commit", GAME])
+        self.assertEqual(stdout.getvalue(), "server_commit=\n")
+        self.assertIn("No public servers", stderr.getvalue())
 
     def test_manifest_without_deployed_server(self):
         value = self.manifest(server_commit="")
