@@ -239,7 +239,8 @@ jobs:
           title="Rushborn server $REQUEST"
           run=""
           for _ in $(seq 60); do
-            run=$(gh api "repos/$SERVER_REPOSITORY/actions/workflows/server.yaml/runs?event=workflow_dispatch&per_page=20" \
+            # Sem filtro de evento: a listagem filtrada do GitHub pode demorar muitos minutos para incluir a run nova.
+            run=$(gh api "repos/$SERVER_REPOSITORY/actions/workflows/server.yaml/runs?per_page=30" \
               --jq ".workflow_runs[] | select(.display_title == \"$title\") | .id" | head -n1)
             [[ -n "$run" ]] && break
             sleep 5
