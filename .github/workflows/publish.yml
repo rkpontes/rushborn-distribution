@@ -191,11 +191,13 @@ jobs:
         working-directory: source
         env:
           COMMIT: ${{ needs.plan.outputs.launcher_commit }}
+          # Feed público de notícias do site (ex.: https://<site>/api/news?channel=launcher). Vazio = notícias do /v1/status.
+          NEWS_URL: ${{ vars.RUSHBORN_NEWS_URL }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
           flutter test
-          flutter build windows --release --no-pub "--dart-define=RUSHBORN_COMMIT=$COMMIT"
+          flutter build windows --release --no-pub "--dart-define=RUSHBORN_COMMIT=$COMMIT" "--dart-define=RUSHBORN_NEWS_URL=$NEWS_URL"
           dart compile exe bin/bootstrap.dart -o build/RushbornLauncher.exe
           python ../tools/publish.py gui-subsystem build/RushbornLauncher.exe
           mkdir -p ../stage/launcher ../package
