@@ -83,6 +83,7 @@ Para trocar a lista só numa máquina, crie `config/servers.local.json` ao lado 
 | trinity-server → Environments | `server` | Proteção do deploy |
 | VPS | runner self-hosted com labels `self-hosted, linux, rushborn-server` | Deploy |
 | este repo | `servers.json` | Endpoints reais |
+| rushborn-distribution → Variables | `RUSHBORN_NEWS_URL` (opcional) | Feed do site para o launcher, ex.: `https://<site>/api/news?channel=launcher`. Vazio mantém as notícias do `/v1/status`. Só entra no próximo build do launcher |
 
 Nenhum token é incluído em pacotes, manifestos ou no launcher.
 
