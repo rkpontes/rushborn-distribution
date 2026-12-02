@@ -79,9 +79,8 @@ Para trocar a lista só numa máquina, crie `config/servers.local.json` ao lado 
 | rushborn-distribution → Secrets | `RUSHBORN_SOURCE_TOKEN` | Token fine-grained com *Contents: read* nos três repositórios privados e *Actions: write* no `trinity-server` |
 | rushborn-distribution → Environments | `release` (opcional: revisores obrigatórios) | Aprovação humana antes de publicar |
 | trinity-server → Secrets | `RUSHBORN_CLIENT_READ_TOKEN` | Leitura do `trinity-godot` ao montar a imagem |
-| trinity-server → Variables | `RUSHBORN_STACK` | Pasta do Compose no VPS |
-| trinity-server → Environments | `server` | Proteção do deploy |
-| VPS | runner self-hosted com labels `self-hosted, linux, rushborn-server` | Deploy |
+| trinity-server → Environments | `prd` (e `hml`, se usar) | Deploy por SSH: secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY`, `DEPLOY_ENV_FILE` (detalhes em `docs/operations.md` do servidor) |
+| VPS | chave pública de deploy no `authorized_keys`; proxy host do jogo no Nginx Proxy Manager → `rushborn-prd-ws:8080` com WebSocket | Deploy e HTTPS |
 | este repo | `servers.json` | Endpoints reais |
 | rushborn-distribution → Variables | `RUSHBORN_NEWS_URL` (opcional) | Feed do site para o launcher, ex.: `https://<site>/api/news?channel=launcher`. Vazio mantém as notícias do `/v1/status`. Só entra no próximo build do launcher |
 
