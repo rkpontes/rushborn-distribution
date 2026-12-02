@@ -1,5 +1,12 @@
 [
   {
+    "id": "br-1",
+    "name": "Brasil",
+    "region": "BR",
+    "description": "Servidor oficial do Rushborn.",
+    "endpoint": "https://play.rushborn.com"
+  },
+  {
     "id": "local",
     "name": "Servidor local (make dev)",
     "region": "DEV",
