@@ -7,6 +7,14 @@
     "endpoint": "https://play.rushborn.com"
   },
   {
+    "id": "br-test",
+    "name": "Brasil (teste)",
+    "region": "BR",
+    "description": "Servidor de teste hospedado no Brasil. Contas e progresso separados do oficial.",
+    "endpoint": "https://test.rushborn.com",
+    "self_hosted": true
+  },
+  {
     "id": "local",
     "name": "Servidor local (make dev)",
     "region": "DEV",
