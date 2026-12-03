@@ -242,6 +242,8 @@ def main(argv=None):
     p.add_argument("--game-commit", required=True)
     p = commands.add_parser("public-servers")
     p.add_argument("path")
+    p = commands.add_parser("self-hosted-servers")
+    p.add_argument("path")
     p = commands.add_parser("gui-subsystem")
     p.add_argument("path")
     args = parser.parse_args(argv)
@@ -259,6 +261,8 @@ def main(argv=None):
         manifest(args)
     elif args.command == "status":
         outputs({"server_commit": check_status(servers(args.servers), protocol(args.wire), args.game_commit)})
+    elif args.command == "self-hosted-servers":
+        print(sum(self_hosted(entry) for entry in servers(args.path)))
     elif args.command == "public-servers":
         print(sum(not local(entry) and not self_hosted(entry) for entry in servers(args.path)))
     elif args.command == "gui-subsystem":

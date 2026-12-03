@@ -217,25 +217,31 @@ jobs:
     needs: [plan, game, launcher]
     runs-on: ubuntu-latest
     outputs:
-      commit: ${{ steps.status.outputs.server_commit }}
+      # Servidores na VPS informam o commit pelo /v1/status; só com self_hosted, vale o commit da imagem montada.
+      commit: ${{ steps.status.outputs.server_commit || steps.build.outputs.server_commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Count public servers
         id: servers
-        run: echo "public=$(python3 tools/publish.py public-servers servers.json)" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          echo "public=$(python3 tools/publish.py public-servers servers.json)" | tee -a "$GITHUB_OUTPUT"
+          echo "self_hosted=$(python3 tools/publish.py self-hosted-servers servers.json)" | tee -a "$GITHUB_OUTPUT"
       - name: Build, test and deploy the server for this game build
-        if: inputs.deploy_server && steps.servers.outputs.public != '0'
+        id: build
+        # Servidores self_hosted também precisam da imagem no GHCR; o deploy na VPS só acontece com servidor público.
+        if: inputs.deploy_server && (steps.servers.outputs.public != '0' || steps.servers.outputs.self_hosted != '0')
         env:
           GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
           REF: ${{ inputs.server_ref }}
           CLIENT: ${{ needs.plan.outputs.game_commit }}
           REQUEST: ${{ github.run_id }}-${{ github.run_attempt }}
+          DEPLOY: ${{ steps.servers.outputs.public != '0' }}
         run: |
           set -euo pipefail
           gh api -X POST "repos/$SERVER_REPOSITORY/actions/workflows/server.yaml/dispatches" \
-            -f ref="$REF" -f "inputs[client_ref]=$CLIENT" -F "inputs[deploy]=true" -f "inputs[request]=$REQUEST"
+            -f ref="$REF" -f "inputs[client_ref]=$CLIENT" -F "inputs[deploy]=$DEPLOY" -f "inputs[request]=$REQUEST"
           title="Rushborn server $REQUEST"
           run=""
           for _ in $(seq 60); do
@@ -253,6 +259,7 @@ jobs:
             sleep 20
           done
           [[ "$state" == "completed success" ]] || { echo "Server workflow ended as: $state" >&2; exit 1; }
+          echo "server_commit=$(gh api "repos/$SERVER_REPOSITORY/actions/runs/$run" --jq .head_sha)" | tee -a "$GITHUB_OUTPUT"
       - name: Download the game protocol
         env:
           GH_TOKEN: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}

@@ -1,16 +1,9 @@
 [
   {
-    "id": "br-1",
+    "id": "br-test",
     "name": "Brasil",
     "region": "BR",
-    "description": "Servidor oficial do Rushborn.",
-    "endpoint": "https://play.rushborn.com"
-  },
-  {
-    "id": "br-test",
-    "name": "Brasil (teste)",
-    "region": "BR",
-    "description": "Servidor de teste hospedado no Brasil. Contas e progresso separados do oficial.",
+    "description": "Servidor do Rushborn no Brasil.",
     "endpoint": "https://test.rushborn.com",
     "self_hosted": true
   },
