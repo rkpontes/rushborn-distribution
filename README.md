@@ -39,7 +39,8 @@ O workflow:
    SHA-512) e testa/compila o launcher no Windows.
 3. Com `deploy_server`, dispara `Rushborn server` no `trinity-server` com o commit
    do jogo: testes multiplayer, imagem `ghcr.io/rkpontes/trinity-server:<server>-<client>`
-   (reaproveitada se já existir) e deploy com rollback.
+   (reaproveitada se já existir) e deploy com rollback. Se a lista só tiver
+   servidores `self_hosted`, monta a imagem sem deploy na VPS.
 4. Confere em cada servidor `GET /v1/status`: online, mesmo protocolo e mesmo
    commit do cliente. Sem isso não publica.
 5. Gera `manifest.json`, cria o release como rascunho, envia os assets, publica
@@ -63,8 +64,9 @@ publicação falha enquanto a lista estiver vazia.
 
 `"self_hosted": true` marca um servidor público atualizado à mão (por exemplo, um
 computador de casa atrás de Cloudflare Tunnel, guia em `docs/home-tunnel.md` do
-`trinity-server`). O workflow não faz deploy nele nem confere o status dele; depois
-de publicar, atualize a imagem nesse servidor.
+`trinity-server`). O workflow monta a imagem dele no GHCR, mas não faz deploy
+nem confere o status; o manifesto leva o commit do servidor montado. Depois de
+publicar, rode o script do servidor de casa.
 
 Servidores de desenvolvimento podem usar `http://`/`ws://` em `127.0.0.1` ou em
 IP de LAN privada (10.x, 172.16–31.x, 192.168.x). A lista atual tem só o
