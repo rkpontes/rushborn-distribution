@@ -91,6 +91,17 @@ class PublishTest(unittest.TestCase):
         good = {"online": True, "protocol": 4, "client_revision": GAME, "server_revision": SERVER}
         self.assertEqual(publish.check_status([local, SERVERS[0]], 4, GAME, fetch=lambda _: good, attempts=1), SERVER)
 
+    def test_status_skips_self_hosted_servers(self):
+        home = {"id": "br-test", "name": "Teste", "endpoint": "https://test.example.com", "self_hosted": True}
+        good = {"online": True, "protocol": 4, "client_revision": GAME, "server_revision": SERVER}
+        self.assertEqual(publish.check_status([SERVERS[0], home], 4, GAME,
+                                              fetch=lambda url: good if "play" in url else {}, attempts=1), SERVER)
+        (self.root / "home.json").write_text(json.dumps([SERVERS[0], home]))
+        self.assertEqual(publish.servers(self.root / "home.json")[1], home)
+        (self.root / "bad.json").write_text(json.dumps([{**home, "self_hosted": "yes"}]))
+        with self.assertRaises(SystemExit):
+            publish.servers(self.root / "bad.json")
+
     def test_status_command_only_writes_github_outputs(self):
         local = [{"id": "local", "name": "Local", "endpoint": "http://127.0.0.1:9082"}]
         (self.root / "local.json").write_text(json.dumps(local))

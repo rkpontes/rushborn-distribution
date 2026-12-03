@@ -17,7 +17,7 @@ RELEASE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 TAG = re.compile(r"^v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$")
 SERVER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 SECRET = re.compile(r"secret|token|password|credential|key", re.I)
-SERVER_FIELDS = {"id", "name", "endpoint", "region", "description", "game_endpoint"}
+SERVER_FIELDS = {"id", "name", "endpoint", "region", "description", "game_endpoint", "self_hosted"}
 
 
 def fail(message):
@@ -74,6 +74,8 @@ def servers(path):
         for optional in ("region", "description"):
             if optional in item and not isinstance(item[optional], str):
                 fail(f"server {identifier} {optional} must be text")
+        if "self_hosted" in item and not isinstance(item["self_hosted"], bool):
+            fail(f"server {identifier} self_hosted must be true or false")
         seen.add(identifier)
     return value
 
@@ -86,6 +88,11 @@ def local(entry):
         return False
     return str(address) == "127.0.0.1" or any(address in ipaddress.IPv4Network(network)
                                               for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def self_hosted(entry):
+    """Public servers updated by hand (e.g. behind a home tunnel): the workflow neither deploys nor checks them."""
+    return entry.get("self_hosted") is True
 
 
 def _endpoint(value, scheme, label):
@@ -156,7 +163,10 @@ def check_status(entries, wire_protocol, game_commit, fetch=fetch_status, attemp
     """Every public server must be online and run the protocol and client being published.
 
     Returns the server commit, or "" when the list only has local servers."""
-    public = [entry for entry in entries if not local(entry)]
+    for entry in entries:
+        if self_hosted(entry):
+            print(f"{entry['id']}: self-hosted, updated by hand; not checked", file=sys.stderr)
+    public = [entry for entry in entries if not local(entry) and not self_hosted(entry)]
     if not public:
         print("No public servers: skipping the server check", file=sys.stderr)
         return ""
@@ -250,7 +260,7 @@ def main(argv=None):
     elif args.command == "status":
         outputs({"server_commit": check_status(servers(args.servers), protocol(args.wire), args.game_commit)})
     elif args.command == "public-servers":
-        print(sum(not local(entry) for entry in servers(args.path)))
+        print(sum(not local(entry) and not self_hosted(entry) for entry in servers(args.path)))
     elif args.command == "gui-subsystem":
         gui_subsystem(args.path)
     return 0

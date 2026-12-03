@@ -61,6 +61,11 @@ nunca é alterado. Os commits usados ficam nas notas do release e no manifesto.
 quando `game_endpoint` é informado. Nunca coloque credenciais nesse arquivo. A
 publicação falha enquanto a lista estiver vazia.
 
+`"self_hosted": true` marca um servidor público atualizado à mão (por exemplo, um
+computador de casa atrás de Cloudflare Tunnel, guia em `docs/home-tunnel.md` do
+`trinity-server`). O workflow não faz deploy nele nem confere o status dele; depois
+de publicar, atualize a imagem nesse servidor.
+
 Servidores de desenvolvimento podem usar `http://`/`ws://` em `127.0.0.1` ou em
 IP de LAN privada (10.x, 172.16–31.x, 192.168.x). A lista atual tem só o
 servidor local do `make dev` (`http://127.0.0.1:9082`, jogo em
