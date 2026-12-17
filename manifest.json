@@ -1,0 +1,34 @@
+{
+  "release": "0.0.3",
+  "protocol": 6,
+  "game": {
+    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-49965762389-1/Rushborn-macOS.zip",
+    "sha256": "dcb6de40a755ace27f3829f62db453b6516a4ec04e4490f5ed4a258e7b5b9a4b",
+    "size": 504899625,
+    "commit": "db57b547e845b42c629f5f9a4882ebaa92608bc0"
+  },
+  "launcher": {
+    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-49965762389-1/Rushborn-Launcher-macOS-Update.zip",
+    "sha256": "e0424ef50d5f3d18291ff1949f25edd2c0fa0b34bf29651e3684b59613cd011a",
+    "size": 23930852,
+    "commit": "6984b821656e0713b399c4c25126e142415649ad"
+  },
+  "servers": [
+    {
+      "id": "br-test",
+      "name": "Brasil",
+      "region": "BR",
+      "description": "Servidor do Rushborn no Brasil.",
+      "endpoint": "https://test.rushborn.com",
+      "self_hosted": true
+    },
+    {
+      "id": "local",
+      "name": "Servidor local (make dev)",
+      "region": "DEV",
+      "description": "Servidor de desenvolvimento rodando nesta mesma m\u00e1quina com make dev.",
+      "endpoint": "http://127.0.0.1:9082",
+      "game_endpoint": "ws://127.0.0.1:9080/game"
+    }
+  ]
+}
