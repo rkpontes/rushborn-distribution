@@ -75,8 +75,9 @@ O launcher Windows continua consultando o release estável do fluxo
 
 ### Gerar o ZIP de teste para o túnel
 
-Na raiz do Project Trinity, rode o script com Xcode, Flutter 3.50.1, Godot e os
-templates de exportação macOS instalados. Os checkouts `rushborn-distribution`,
+Na raiz do Project Trinity, rode o script com Xcode, o Flutter fixado em
+`environment.flutter` no `pubspec.yaml` do launcher, Godot e os templates de
+exportação macOS instalados. Os checkouts `rushborn-distribution`,
 `trinity-godot` e `trinity-launcher-flutter` ficam lado a lado.
 
 ```sh

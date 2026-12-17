@@ -39,7 +39,6 @@ concurrency:
 
 env:
   ENGINE: 4.7.2
-  FLUTTER_VERSION: 3.50.1
   GODOT_REPOSITORY: rkpontes/trinity-godot
   SERVER_REPOSITORY: rkpontes/trinity-server
   LAUNCHER_REPOSITORY: rkpontes/trinity-launcher-flutter
@@ -185,7 +184,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         if: needs.plan.outputs.reuse_launcher != 'true'
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: source/pubspec.yaml
       - name: Test and build the launcher
         if: needs.plan.outputs.reuse_launcher != 'true'
         working-directory: source
