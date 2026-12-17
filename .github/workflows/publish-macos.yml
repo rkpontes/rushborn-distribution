@@ -234,7 +234,7 @@ jobs:
             --launcher package/Rushborn-Launcher-macOS-Update.zip --launcher-commit "$LAUNCHER_COMMIT" \
             --output package/manifest.json
           printf '%s\n\n%s\n' \
-            'Baixe Rushborn-Launcher-macOS.zip, extraia a pasta e abra Rushborn.app. O launcher instala o jogo e atualiza a si próprio. A build serve Macs Apple Silicon e Intel e não tem notarização Apple.' \
+            'Baixe Rushborn-Launcher-macOS.zip, extraia Rushborn.app e abra com dois cliques no Finder. O launcher instala o jogo e atualiza a si próprio. A build serve Macs Apple Silicon e Intel e não tem notarização Apple.' \
             "Código do jogo: https://github.com/rkpontes/trinity-godot/commit/$GAME_COMMIT" > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false --title "Rushborn macOS ($short_commit)" \

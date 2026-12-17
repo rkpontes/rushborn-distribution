@@ -60,10 +60,11 @@ O secret `RUSHBORN_SOURCE_TOKEN` lê os dois repositórios e o ambiente
 padrão é `wss://test.rushborn.com/game`. Antes de publicar, o workflow
 confere pelo PCK exportado se o servidor aceita o protocolo e o catálogo.
 
-Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia
-a pasta inteira para um local gravável e abra o `Rushborn.app` que fica na
-raiz dela. O launcher instala o jogo, verifica e aplica as próprias
-atualizações ao abrir e restaura a interface anterior se a nova falhar.
+Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia o
+`Rushborn.app` e abra com dois cliques no Finder. Na primeira abertura, o
+app prepara a instalação em `~/Library/Application Support/Rushborn`.
+O launcher instala o jogo, aplica atualizações e restaura a interface
+anterior se a nova falhar.
 O ZIP `Rushborn-macOS.zip` também está disponível para uso standalone.
 Os pacotes atendem Apple Silicon e Intel e não têm notarização Apple.
 

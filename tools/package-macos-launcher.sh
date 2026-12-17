@@ -6,27 +6,22 @@ output=$2
 stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rushborn-installer.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
-install_dir="$stage/Rushborn"
-app="$install_dir/Rushborn.app"
+app="$stage/Rushborn.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
-ditto -x -k "$inputs/Rushborn-Launcher-macOS-Update.zip" "$install_dir"
-ui="$install_dir/launcher/Rushborn Launcher.app"
-codesign --verify --deep --strict "$ui"
+seed=Rushborn-Launcher-macOS-Update.zip
+cp "$inputs/$seed" "$contents/Resources/"
+ditto -x -k "$contents/Resources/$seed" "$stage/seed"
+ui="$stage/seed/launcher/Rushborn Launcher.app"
+codesign --verify --deep --strict --all-architectures "$ui"
 cp "$ui/Contents/Resources/AppIcon.icns" "$contents/Resources/"
 
 for architecture in arm64 x86_64; do
-  executable="$contents/MacOS/Rushborn-$architecture"
-  install -m 755 "$inputs/Rushborn-$architecture" "$executable"
-  [[ "$(lipo -archs "$executable")" == "$architecture" ]]
-  codesign --force --sign - "$executable"
+  [[ "$(lipo -archs "$inputs/Rushborn-$architecture")" == "$architecture" ]]
 done
-
-cat > "$contents/MacOS/Rushborn" <<'SH'
-#!/bin/sh
-exec "${0%/*}/Rushborn-$(/usr/bin/uname -m)" "$@"
-SH
-chmod 755 "$contents/MacOS/Rushborn"
+executable="$contents/MacOS/Rushborn"
+lipo -create "$inputs/Rushborn-arm64" "$inputs/Rushborn-x86_64" -output "$executable"
+chmod 755 "$executable"
 
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -49,10 +44,12 @@ PLIST
 
 plutil -lint "$contents/Info.plist"
 codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
-ditto -c -k --norsrc --keepParent "$install_dir" "$output"
+codesign --verify --deep --strict --all-architectures "$app"
+ditto -c -k --norsrc --keepParent "$app" "$output"
 unzip -tq "$output"
 ditto -x -k "$output" "$stage/verify"
-codesign --verify --deep --strict "$stage/verify/Rushborn/Rushborn.app"
-codesign --verify --deep --strict --all-architectures \
-  "$stage/verify/Rushborn/launcher/Rushborn Launcher.app"
+verified_app="$stage/verify/Rushborn.app"
+codesign --verify --deep --strict --all-architectures "$verified_app"
+architectures=$(lipo -archs "$verified_app/Contents/MacOS/Rushborn")
+[[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
+cmp "$inputs/$seed" "$verified_app/Contents/Resources/$seed"
