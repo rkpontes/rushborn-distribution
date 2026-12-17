@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 35
     env:
       ENGINE: 4.7.2
-      FLUTTER_VERSION: 3.50.1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version-file: trinity-launcher-flutter/pubspec.yaml
       - name: Install verified Godot editor and macOS template
         run: |
           set -euo pipefail
