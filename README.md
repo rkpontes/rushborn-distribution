@@ -1,6 +1,6 @@
 # Rushborn Distribution
 
-Ponto de publicação do Rushborn para Windows e macOS standalone. Os binários ficam somente
+Ponto de publicação do Rushborn para Windows e macOS. Os binários ficam somente
 nos assets dos GitHub Releases deste repositório público.
 
 ## Visão geral
@@ -50,18 +50,24 @@ Execuções são serializadas (`concurrency: publish-rushborn`). Uma nova execu�
 depois de falha substitui o rascunho com a mesma tag; um release já publicado
 nunca é alterado. Os commits usados ficam nas notas do release e no manifesto.
 
-## Publicar macOS standalone
+## Publicar macOS
 
 Em **Actions → Publish Rushborn macOS → Run workflow**, selecione o ref
-do jogo em `godot_ref` (padrão `main`). O workflow usa o secret
-`RUSHBORN_SOURCE_TOKEN` para ler o código do jogo e o ambiente `release`
-para publicar. A variável opcional `RUSHBORN_PUBLIC_GAME_URL` define
-o endpoint público da build, por exemplo `wss://play.exemplo.com/game`.
+do jogo em `godot_ref` e o do launcher em `launcher_ref` (padrão `main`).
+O secret `RUSHBORN_SOURCE_TOKEN` lê os dois repositórios e o ambiente
+`release` controla a publicação. A variável opcional
+`RUSHBORN_PUBLIC_GAME_URL` configura o endpoint da versão standalone.
 
-O ZIP universal `Rushborn-macOS.zip` fica em **Assets** de uma pré-release
-com tag `macos-<run-id>-<tentativa>`. Extraia o ZIP e abra `Rushborn.app`.
-Esse pacote é standalone e não tem notarização Apple. O release estável
-e o manifesto usados pelo launcher de Windows permanecem no fluxo
+Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia
+a pasta inteira para um local gravável e abra o `Rushborn.app` que fica na
+raiz dela. O launcher instala o jogo, verifica e aplica as próprias
+atualizações ao abrir e restaura a interface anterior se a nova falhar.
+O ZIP `Rushborn-macOS.zip` também está disponível para uso standalone.
+Os pacotes atendem Apple Silicon e Intel e não têm notarização Apple.
+
+O workflow publica a tag `macos-<run-id>-<tentativa>`, verifica os arquivos
+públicos e só então atualiza o manifesto na branch `macos-feed`.
+O launcher Windows continua consultando o release estável do fluxo
 **Publish Rushborn**.
 
 ## Servidores
