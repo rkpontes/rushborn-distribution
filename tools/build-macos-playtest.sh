@@ -39,6 +39,11 @@ PY
 )
 read -r endpoint protocol <<< "$metadata"
 
+if ! (cd "$launcher" && "$flutter" pub get --enforce-lockfile); then
+  echo "Resolve the launcher dependencies with the Flutter version pinned in the publish workflow." >&2
+  exit 1
+fi
+
 GODOT="$godot" RUSHBORN_PUBLIC_GAME_URL="$endpoint" make -C "$game" export-macos
 archive="$game/build/macos/rushborn.zip"
 validation=$(mktemp -d "${TMPDIR:-/tmp}/rushborn-macos-check.XXXXXX")
@@ -54,7 +59,6 @@ fi
 
 (
   cd "$launcher"
-  "$flutter" pub get
   "$flutter" test --no-pub test/distribution_test.dart \
     --plain-name 'macOS playtest uses its installed protocol at startup and refresh'
   "$flutter" build macos --release --no-pub
