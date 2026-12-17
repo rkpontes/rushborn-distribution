@@ -56,7 +56,9 @@ Em **Actions → Publish Rushborn macOS → Run workflow**, selecione o ref
 do jogo em `godot_ref` e o do launcher em `launcher_ref` (padrão `main`).
 O secret `RUSHBORN_SOURCE_TOKEN` lê os dois repositórios e o ambiente
 `release` controla a publicação. A variável opcional
-`RUSHBORN_PUBLIC_GAME_URL` configura o endpoint da versão standalone.
+`RUSHBORN_PUBLIC_GAME_URL` configura o endpoint da versão standalone, cujo
+padrão é `wss://test.rushborn.com/game`. Antes de publicar, o workflow
+confere pelo PCK exportado se o servidor aceita o protocolo e o catálogo.
 
 Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia
 a pasta inteira para um local gravável e abra o `Rushborn.app` que fica na
@@ -69,6 +71,33 @@ O workflow publica a tag `macos-<run-id>-<tentativa>`, verifica os arquivos
 públicos e só então atualiza o manifesto na branch `macos-feed`.
 O launcher Windows continua consultando o release estável do fluxo
 **Publish Rushborn**.
+
+### Gerar o ZIP de teste para o túnel
+
+Na raiz do Project Trinity, rode o script com Xcode, Flutter, Godot e os
+templates de exportação macOS instalados. Os checkouts `rushborn-distribution`,
+`trinity-godot` e `trinity-launcher-flutter` ficam lado a lado.
+
+```sh
+bash rushborn-distribution/tools/build-macos-playtest.sh
+```
+
+O ZIP sai em `trinity-godot/build/macos/Rushborn-macOS-Teste.zip`. Passe um
+caminho como argumento para gravar em outro local. Se necessário, indique
+os executáveis com `GODOT=/caminho/Godot` e `FLUTTER=/caminho/flutter`.
+O script usa o servidor `br-test` de `servers.json`, consulta a API e
+confere o protocolo e o catálogo exportado com o WebSocket do túnel. Em
+seguida, testa a seleção de versão no launcher e verifica as assinaturas e
+arquiteturas dos dois aplicativos no ZIP final.
+
+No GitHub, abra **Actions → Build Rushborn macOS Playtest → Run workflow**.
+Escolha refs do Godot e do launcher que contenham as mudanças do playtest.
+O workflow usa o secret `RUSHBORN_SOURCE_TOKEN` para ler os dois repositórios
+privados. Com o túnel ativo e compatível, o ZIP fica em **Artifacts** da
+execução. O workflow de releases permanece separado.
+
+Extraia a pasta `Rushborn macOS Teste` inteira e abra o `Rushborn Launcher.app`
+dentro dela. A pasta inclui o jogo instalado e o catálogo de servidores do teste.
 
 ## Servidores
 

@@ -1,0 +1,84 @@
+name: Build Rushborn macOS Playtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      godot_ref:
+        description: trinity-godot branch, tag or commit
+        default: main
+        required: true
+        type: string
+      launcher_ref:
+        description: trinity-launcher-flutter branch, tag or commit
+        default: main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  playtest:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env:
+      ENGINE: 4.7.2
+      FLUTTER_VERSION: 3.50.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rushborn-distribution
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rkpontes/trinity-godot
+          ref: ${{ inputs.godot_ref }}
+          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          path: trinity-godot
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rkpontes/trinity-launcher-flutter
+          ref: ${{ inputs.launcher_ref }}
+          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          path: trinity-launcher-flutter
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Install verified Godot editor and macOS template
+        run: |
+          set -euo pipefail
+          release="Godot_v${ENGINE}-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/${ENGINE}-stable"
+          editor="${release}_macos.universal.zip"
+          templates="${release}_export_templates.tpz"
+          folder="$RUNNER_TEMP/godot"
+          template_home="$HOME/Library/Application Support/Godot/export_templates/${ENGINE}.stable"
+          mkdir -p "$folder" "$template_home"
+          cd "$folder"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for artifact in "$editor" "$templates"; do
+            curl -fsSL --retry 3 "$base/$artifact" -o "$artifact"
+            checksum=$(awk -v artifact="$artifact" '$2 == artifact || $2 == "*" artifact' SHA512-SUMS.txt)
+            test -n "$checksum"
+            printf '%s\n' "$checksum" | shasum -a 512 -c
+          done
+          ditto -x -k "$editor" "$folder"
+          unzip -p "$templates" templates/macos.zip > "$template_home/macos.zip"
+          godot="$folder/Godot.app/Contents/MacOS/Godot"
+          "$godot" --version
+          printf 'GODOT=%s\n' "$godot" >> "$GITHUB_ENV"
+      - name: Test the launcher
+        working-directory: trinity-launcher-flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub
+      - name: Build and verify the playtest ZIP
+        run: bash rushborn-distribution/tools/build-macos-playtest.sh "$RUNNER_TEMP/Rushborn-macOS-Teste.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rushborn-macOS-Teste
+          path: ${{ runner.temp }}/Rushborn-macOS-Teste.zip
+          compression-level: 0
+          if-no-files-found: error
