@@ -1,6 +1,6 @@
 # Rushborn Distribution
 
-Ponto único de publicação do Rushborn para Windows. Os binários ficam somente
+Ponto de publicação do Rushborn para Windows e macOS standalone. Os binários ficam somente
 nos assets dos GitHub Releases deste repositório público.
 
 ## Visão geral
@@ -49,6 +49,20 @@ O workflow:
 Execuções são serializadas (`concurrency: publish-rushborn`). Uma nova execução
 depois de falha substitui o rascunho com a mesma tag; um release já publicado
 nunca é alterado. Os commits usados ficam nas notas do release e no manifesto.
+
+## Publicar macOS standalone
+
+Em **Actions → Publish Rushborn macOS → Run workflow**, selecione o ref
+do jogo em `godot_ref` (padrão `main`). O workflow usa o secret
+`RUSHBORN_SOURCE_TOKEN` para ler o código do jogo e o ambiente `release`
+para publicar. A variável opcional `RUSHBORN_PUBLIC_GAME_URL` define
+o endpoint público da build, por exemplo `wss://play.exemplo.com/game`.
+
+O ZIP universal `Rushborn-macOS.zip` fica em **Assets** de uma pré-release
+com tag `macos-<run-id>-<tentativa>`. Extraia o ZIP e abra `Rushborn.app`.
+Esse pacote é standalone e não tem notarização Apple. O release estável
+e o manifesto usados pelo launcher de Windows permanecem no fluxo
+**Publish Rushborn**.
 
 ## Servidores
 

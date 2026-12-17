@@ -1,0 +1,107 @@
+name: Publish Rushborn macOS
+run-name: Publish Rushborn macOS from ${{ inputs.godot_ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      godot_ref:
+        description: trinity-godot branch, tag or commit
+        default: main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      ENGINE: 4.7.2
+      GODOT_REPOSITORY: rkpontes/trinity-godot
+    outputs:
+      game_commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GODOT_REPOSITORY }}
+          ref: ${{ inputs.godot_ref }}
+          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
+          persist-credentials: false
+      - name: Record the game commit
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install verified Godot editor and macOS template
+        run: |
+          set -euo pipefail
+          release="Godot_v${ENGINE}-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/${ENGINE}-stable"
+          editor="${release}_macos.universal.zip"
+          templates="${release}_export_templates.tpz"
+          folder="$RUNNER_TEMP/godot"
+          template_home="$HOME/Library/Application Support/Godot/export_templates/${ENGINE}.stable"
+          mkdir -p "$folder" "$template_home"
+          cd "$folder"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for artifact in "$editor" "$templates"; do
+            curl -fsSL --retry 3 "$base/$artifact" -o "$artifact"
+            awk -v artifact="$artifact" '$2 == artifact || $2 == "*" artifact' SHA512-SUMS.txt | shasum -a 512 -c
+          done
+          unzip -q "$editor"
+          unzip -p "$templates" templates/macos.zip > "$template_home/macos.zip"
+          godot="$folder/Godot.app/Contents/MacOS/Godot"
+          "$godot" --version
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+      - name: Export and verify the universal macOS game
+        env:
+          RUSHBORN_PUBLIC_GAME_URL: ${{ vars.RUSHBORN_PUBLIC_GAME_URL }}
+        run: |
+          set -euo pipefail
+          make export-macos
+          zip=build/macos/rushborn.zip
+          unzip -tq "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/rushborn"
+          app="$RUNNER_TEMP/rushborn/Rushborn.app"
+          test -x "$app/Contents/MacOS/Rushborn"
+          test -s "$app/Contents/Resources/Rushborn.pck"
+          architectures=$(lipo -archs "$app/Contents/MacOS/Rushborn")
+          [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
+          mv "$zip" "$RUNNER_TEMP/Rushborn-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rushborn-macOS
+          path: ${{ runner.temp }}/Rushborn-macOS.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rushborn-macOS
+      - name: Publish macOS prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAME_COMMIT: ${{ needs.build.outputs.game_commit }}
+        run: |
+          set -euo pipefail
+          tag="macos-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          short_commit="${GAME_COMMIT:0:8}"
+          printf '%s\n\n%s\n' \
+            'Rushborn standalone para macOS (Apple Silicon e Intel), sem launcher e sem notarização Apple.' \
+            "Código do jogo: https://github.com/rkpontes/trinity-godot/commit/$GAME_COMMIT" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --prerelease --latest=false --title "Rushborn macOS ($short_commit)" \
+            --notes-file "$RUNNER_TEMP/notes.md" Rushborn-macOS.zip
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Rushborn-macOS.zip"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o "$RUNNER_TEMP/published.zip"
+          cmp Rushborn-macOS.zip "$RUNNER_TEMP/published.zip"
+          printf '[Baixar Rushborn-macOS.zip](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
