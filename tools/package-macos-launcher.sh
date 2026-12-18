@@ -3,6 +3,7 @@ set -euo pipefail
 
 inputs=$(cd "$1" && pwd)
 output=$2
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rushborn-installer.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
@@ -18,10 +19,12 @@ cp "$ui/Contents/Resources/AppIcon.icns" "$contents/Resources/"
 
 for architecture in arm64 x86_64; do
   [[ "$(lipo -archs "$inputs/Rushborn-$architecture")" == "$architecture" ]]
+  install -m 755 "$inputs/Rushborn-$architecture" "$contents/MacOS/Rushborn-$architecture"
 done
 executable="$contents/MacOS/Rushborn"
-lipo -create "$inputs/Rushborn-arm64" "$inputs/Rushborn-x86_64" -output "$executable"
-chmod 755 "$executable"
+# Preserve each standalone Dart executable and its embedded AOT snapshot.
+xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 \
+  "$script_dir/macos-bootstrap.c" -o "$executable"
 
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -53,3 +56,16 @@ codesign --verify --deep --strict --all-architectures "$verified_app"
 architectures=$(lipo -archs "$verified_app/Contents/MacOS/Rushborn")
 [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
 cmp "$inputs/$seed" "$verified_app/Contents/Resources/$seed"
+for architecture in arm64 x86_64; do
+  cmp "$inputs/Rushborn-$architecture" "$verified_app/Contents/MacOS/Rushborn-$architecture"
+done
+
+# Force a first-install error before any GUI starts. The log proves the
+# packaged executable reached the Dart installer with the selected root.
+probe_root="$stage/probe"
+mkdir -p "$probe_root"
+touch "$probe_root/downloads"
+probe_exit=0
+"$verified_app/Contents/MacOS/Rushborn" "--root=$probe_root" || probe_exit=$?
+[[ "$probe_exit" == 1 ]]
+grep -F 'bootstrap_failed' "$probe_root/logs/bootstrap.log"

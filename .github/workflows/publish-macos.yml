@@ -163,6 +163,11 @@ jobs:
           flutter pub get --enforce-lockfile
           dart compile exe bin/bootstrap.dart -o "$RUNNER_TEMP/Rushborn-$ARCH"
           [[ "$(lipo -archs "$RUNNER_TEMP/Rushborn-$ARCH")" == "$ARCH" ]]
+          probe_root=$(mktemp -d "$RUNNER_TEMP/bootstrap-probe.XXXXXX")
+          probe_exit=0
+          "$RUNNER_TEMP/Rushborn-$ARCH" "--root=$probe_root" || probe_exit=$?
+          [[ "$probe_exit" == 1 ]]
+          grep -F 'launcher_missing' "$probe_root/logs/bootstrap.log"
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap-${{ matrix.architecture }}
