@@ -58,7 +58,7 @@ O secret `RUSHBORN_SOURCE_TOKEN` lê os dois repositórios e o ambiente
 `release` controla a publicação. A variável opcional
 `RUSHBORN_PUBLIC_GAME_URL` configura o endpoint da versão standalone, cujo
 padrão é `wss://test.rushborn.com/game`. O workflow verifica o ZIP, a
-assinatura, o PCK e as arquiteturas do app. A publicação pode rodar com o
+assinatura, o PCK e a arquitetura arm64 do app. A publicação pode rodar com o
 servidor offline. O workflow **Build Rushborn macOS Playtest** verifica
 se o servidor aceita o protocolo e o catálogo do PCK exportado.
 
@@ -68,7 +68,7 @@ app prepara a instalação em `~/Library/Application Support/Rushborn`.
 O launcher instala o jogo, aplica atualizações e restaura a interface
 anterior se a nova falhar.
 O ZIP `Rushborn-macOS.zip` também está disponível para uso standalone.
-Os pacotes atendem Apple Silicon e Intel e não têm notarização Apple.
+Os pacotes requerem um Mac com Apple Silicon e usam assinatura ad hoc.
 
 O workflow publica a tag `macos-<run-id>-<tentativa>`, verifica os arquivos
 públicos e só então atualiza o manifesto na branch `macos-feed` e o
@@ -78,9 +78,9 @@ O launcher Windows continua consultando o release estável do fluxo
 
 ### Gerar o ZIP de teste para o túnel
 
-Na raiz do Project Trinity, rode o script com Xcode, o Flutter fixado em
-`environment.flutter` no `pubspec.yaml` do launcher, Godot e os templates de
-exportação macOS instalados. Os checkouts `rushborn-distribution`,
+Em um Mac com Apple Silicon, rode o script na raiz do Project Trinity com
+Xcode, o Flutter fixado em `environment.flutter` no `pubspec.yaml` do launcher,
+Godot e os templates de exportação macOS instalados. Os checkouts `rushborn-distribution`,
 `trinity-godot` e `trinity-launcher-flutter` ficam lado a lado.
 
 ```sh

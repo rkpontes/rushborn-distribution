@@ -51,7 +51,7 @@ verified="$stage/verify/Rushborn macOS Teste"
 for app in "$verified/Rushborn Launcher.app" "$verified/game/Rushborn.app"; do
   executable="$app/Contents/MacOS/$(basename "$app" .app)"
   architectures=$(lipo -archs "$executable")
-  [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
+  [[ "$architectures" == arm64 ]]
   codesign --verify --deep --strict --all-architectures "$app"
 done
 mv -f "$stage/playtest.zip" "$output"

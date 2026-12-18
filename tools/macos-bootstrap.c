@@ -7,13 +7,7 @@
 
 int main(int argc, char *argv[]) {
     (void)argc;
-#if defined(__arm64__)
     const char *bootstrap = "/Rushborn-arm64";
-#elif defined(__x86_64__)
-    const char *bootstrap = "/Rushborn-x86_64";
-#else
-#error Unsupported macOS architecture
-#endif
 
     char executable[PATH_MAX];
     uint32_t size = sizeof(executable);

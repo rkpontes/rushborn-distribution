@@ -65,7 +65,7 @@ jobs:
           godot="$folder/Godot.app/Contents/MacOS/Godot"
           "$godot" --version
           echo "GODOT=$godot" >> "$GITHUB_ENV"
-      - name: Export and verify the universal macOS game
+      - name: Export and verify the Apple Silicon macOS game
         env:
           RUSHBORN_PUBLIC_GAME_URL: ${{ vars.RUSHBORN_PUBLIC_GAME_URL }}
         run: |
@@ -79,7 +79,7 @@ jobs:
           test -s "$app/Contents/Resources/Rushborn.pck"
           codesign --verify --deep --strict --all-architectures "$app"
           architectures=$(lipo -archs "$app/Contents/MacOS/Rushborn")
-          [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
+          [[ "$architectures" == arm64 ]]
           mv "$zip" "$RUNNER_TEMP/Rushborn-macOS.zip"
           cp scripts/network/match_wire.gd "$RUNNER_TEMP/match_wire.gd"
       - uses: actions/upload-artifact@v4
@@ -109,7 +109,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: pubspec.yaml
-      - name: Build the universal launcher update
+      - name: Build the Apple Silicon launcher update
         env:
           COMMIT: ${{ steps.source.outputs.commit }}
           NEWS_URL: ${{ vars.RUSHBORN_NEWS_URL }}
@@ -123,7 +123,7 @@ jobs:
           ditto "$bundle" "$RUNNER_TEMP/stage/launcher/Rushborn Launcher.app"
           bundle="$RUNNER_TEMP/stage/launcher/Rushborn Launcher.app"
           architectures=$(lipo -archs "$bundle/Contents/MacOS/Rushborn Launcher")
-          [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
+          [[ "$architectures" == arm64 ]]
           codesign --verify --deep --strict --all-architectures "$bundle"
           cd "$RUNNER_TEMP/stage"
           zip -qry "$RUNNER_TEMP/Rushborn-Launcher-macOS-Update.zip" launcher
@@ -136,15 +136,8 @@ jobs:
 
   bootstrap:
     needs: launcher
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     timeout-minutes: 20
-    strategy:
-      matrix:
-        include:
-          - runner: macos-latest
-            architecture: arm64
-          - runner: macos-15-intel
-            architecture: x86_64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,22 +149,21 @@ jobs:
         with:
           flutter-version-file: pubspec.yaml
       - name: Compile the stable entry point
-        env:
-          ARCH: ${{ matrix.architecture }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          dart compile exe bin/bootstrap.dart -o "$RUNNER_TEMP/Rushborn-$ARCH"
-          [[ "$(lipo -archs "$RUNNER_TEMP/Rushborn-$ARCH")" == "$ARCH" ]]
+          bootstrap="$RUNNER_TEMP/Rushborn-arm64"
+          dart compile exe bin/bootstrap.dart -o "$bootstrap"
+          [[ "$(lipo -archs "$bootstrap")" == arm64 ]]
           probe_root=$(mktemp -d "$RUNNER_TEMP/bootstrap-probe.XXXXXX")
           probe_exit=0
-          "$RUNNER_TEMP/Rushborn-$ARCH" "--root=$probe_root" || probe_exit=$?
+          "$bootstrap" "--root=$probe_root" || probe_exit=$?
           [[ "$probe_exit" == 1 ]]
           grep -F 'launcher_missing' "$probe_root/logs/bootstrap.log"
       - uses: actions/upload-artifact@v4
         with:
-          name: bootstrap-${{ matrix.architecture }}
-          path: ${{ runner.temp }}/Rushborn-${{ matrix.architecture }}
+          name: bootstrap-arm64
+          path: ${{ runner.temp }}/Rushborn-arm64
           compression-level: 0
           if-no-files-found: error
 
@@ -189,9 +181,8 @@ jobs:
           path: inputs
       - uses: actions/download-artifact@v4
         with:
-          pattern: bootstrap-*
+          name: bootstrap-arm64
           path: inputs
-          merge-multiple: true
       - name: Assemble the launcher for first install
         run: |
           bash tools/package-macos-launcher.sh inputs "$RUNNER_TEMP/Rushborn-Launcher-macOS.zip"
@@ -234,7 +225,7 @@ jobs:
             --launcher package/Rushborn-Launcher-macOS-Update.zip --launcher-commit "$LAUNCHER_COMMIT" \
             --output package/manifest.json
           printf '%s\n\n%s\n' \
-            'Baixe Rushborn-Launcher-macOS.zip, extraia Rushborn.app e abra com dois cliques no Finder. O launcher instala o jogo e atualiza a si próprio. A build serve Macs Apple Silicon e Intel e não tem notarização Apple.' \
+            'Baixe Rushborn-Launcher-macOS.zip, extraia Rushborn.app e abra com dois cliques no Finder. O launcher instala o jogo e atualiza a si próprio. O pacote requer um Mac com Apple Silicon e usa assinatura ad hoc.' \
             "Código do jogo: https://github.com/rkpontes/trinity-godot/commit/$GAME_COMMIT" > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --latest=false --title "Rushborn macOS ($short_commit)" \
