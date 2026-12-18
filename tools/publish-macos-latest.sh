@@ -5,6 +5,7 @@ installer=$1
 version_tag=$2
 tag=macos-latest
 asset=Rushborn-Launcher-macOS.zip
+title='Rushborn macOS — Latest'
 repo="$GITHUB_REPOSITORY"
 api="repos/$repo/releases"
 release_url="https://github.com/$repo/releases/tag/$version_tag"
@@ -13,16 +14,15 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/rushborn-macos-latest.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 notes="Instalador macOS da versão [$version_tag]($release_url)."
-find_release() {
-  gh api --paginate "$api?per_page=100" \
-    --jq ".[] | select(.tag_name == \"$tag\") | .id"
-}
-
-release_id=$(find_release)
+# GitHub can assign an untagged-* name to drafts until publication.
+release_id=$(gh api --paginate --slurp "$api?per_page=100" | jq -r \
+  "(add // []) | (map(select(.tag_name == \"$tag\")) +
+    map(select(.draft and .name == \"$title\" and (.tag_name | startswith(\"untagged-\")))))
+    | first | .id // empty")
 if [[ -z "$release_id" ]]; then
-  gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" \
-    --draft --prerelease --latest=false --title 'Rushborn macOS — Latest' --notes "$notes"
-  release_id=$(find_release)
+  release_id=$(gh api --method POST "$api" \
+    -f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA" -f "name=$title" -f "body=$notes" \
+    -F draft=true -F prerelease=true -f make_latest=false --jq .id)
   test -n "$release_id"
 fi
 
@@ -33,9 +33,14 @@ asset_id() {
 
 # Upload and verify the replacement before renaming the public asset.
 candidate="Rushborn-Launcher-$version_tag.zip"
-cp "$installer" "$work/$candidate"
-gh release upload "$tag" "$work/$candidate" --repo "$repo" --clobber
 candidate_id=$(asset_id "$candidate")
+if [[ -n "$candidate_id" ]]; then
+  gh api --method DELETE "$api/assets/$candidate_id" --silent
+fi
+candidate_id=$(curl --fail-with-body --silent --show-error \
+  --header "Authorization: Bearer $GH_TOKEN" --header 'Content-Type: application/zip' \
+  --data-binary "@$installer" "https://uploads.github.com/$api/$release_id/assets?name=$candidate" \
+  | jq -er .id)
 test -n "$candidate_id"
 gh api "$api/assets/$candidate_id" -H 'Accept: application/octet-stream' > "$work/candidate"
 cmp "$installer" "$work/candidate"
@@ -56,7 +61,9 @@ if ! gh api --method PATCH "$api/assets/$candidate_id" -f "name=$asset" --silent
   fi
   exit 1
 fi
-gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false --notes "$notes"
+gh api --method PATCH "$api/$release_id" \
+  -f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA" -f "body=$notes" \
+  -F draft=false -F prerelease=true -f make_latest=false --silent
 
 curl -fsSL --retry 5 --retry-all-errors "$download_url?version=$version_tag" -o "$work/published"
 cmp "$installer" "$work/published"
