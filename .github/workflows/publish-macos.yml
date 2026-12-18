@@ -247,8 +247,6 @@ jobs:
             curl -fsSL --retry 5 --retry-all-errors "$base/$asset" -o "$RUNNER_TEMP/published"
             cmp "package/$asset" "$RUNNER_TEMP/published"
           done
-          printf '[Baixar Rushborn-Launcher-macOS.zip](%s)\n' \
-            "$base/Rushborn-Launcher-macOS.zip" >> "$GITHUB_STEP_SUMMARY"
       - name: Advance the macOS update channel
         env:
           GH_TOKEN: ${{ github.token }}
@@ -266,3 +264,9 @@ jobs:
           base64 -w 0 package/manifest.json > "$RUNNER_TEMP/manifest.base64"
           gh api --method PUT "$repo/contents/manifest.json" "${args[@]}" \
             -F "content=@$RUNNER_TEMP/manifest.base64" --silent
+      - name: Update the permanent macOS download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/publish-macos-latest.sh package/Rushborn-Launcher-macOS.zip \
+            "macos-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

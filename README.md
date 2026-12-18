@@ -62,7 +62,7 @@ assinatura, o PCK e as arquiteturas do app. A publicação pode rodar com o
 servidor offline. O workflow **Build Rushborn macOS Playtest** verifica
 se o servidor aceita o protocolo e o catálogo do PCK exportado.
 
-Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia o
+Baixe [Rushborn-Launcher-macOS.zip](https://github.com/rkpontes/rushborn-distribution/releases/download/macos-latest/Rushborn-Launcher-macOS.zip), extraia o
 `Rushborn.app` e abra com dois cliques no Finder. Na primeira abertura, o
 app prepara a instalação em `~/Library/Application Support/Rushborn`.
 O launcher instala o jogo, aplica atualizações e restaura a interface
@@ -71,7 +71,8 @@ O ZIP `Rushborn-macOS.zip` também está disponível para uso standalone.
 Os pacotes atendem Apple Silicon e Intel e não têm notarização Apple.
 
 O workflow publica a tag `macos-<run-id>-<tentativa>`, verifica os arquivos
-públicos e só então atualiza o manifesto na branch `macos-feed`.
+públicos e só então atualiza o manifesto na branch `macos-feed` e o
+instalador no link fixo da pré-release `macos-latest`.
 O launcher Windows continua consultando o release estável do fluxo
 **Publish Rushborn**.
 
