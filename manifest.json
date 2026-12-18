@@ -1,15 +1,15 @@
 {
-  "release": "0.0.9",
+  "release": "0.0.10",
   "protocol": 6,
   "game": {
-    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-50209270645-1/Rushborn-macOS.zip",
-    "sha256": "4994ca764367b4e993b8f1d25649293bfe925d0634d63b33e33cf2474a5371b2",
-    "size": 504902625,
+    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-50211126017-1/Rushborn-macOS.zip",
+    "sha256": "2ca56b33d51e12b4d9ca812ac5bf3872ae91e4be69ea18919131db2ac74de0dd",
+    "size": 504902573,
     "commit": "94aab2e07ce67ab681cecbe3c165a54195dc1214"
   },
   "launcher": {
-    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-50209270645-1/Rushborn-Launcher-macOS-Update.zip",
-    "sha256": "448aa4824f90d4c5300588f99e6c81f4f3ff396b39ada26225c0fe0c1022ff9e",
+    "url": "https://github.com/rkpontes/rushborn-distribution/releases/download/macos-50211126017-1/Rushborn-Launcher-macOS-Update.zip",
+    "sha256": "5f452091d1b1301a0085aac91d109476eea92b2215385ee5ea6772bb56e7c219",
     "size": 23942018,
     "commit": "62fb082eee7516776eca29ff7a20f3f5347da7da"
   },
