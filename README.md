@@ -57,8 +57,10 @@ do jogo em `godot_ref` e o do launcher em `launcher_ref` (padrão `main`).
 O secret `RUSHBORN_SOURCE_TOKEN` lê os dois repositórios e o ambiente
 `release` controla a publicação. A variável opcional
 `RUSHBORN_PUBLIC_GAME_URL` configura o endpoint da versão standalone, cujo
-padrão é `wss://test.rushborn.com/game`. Antes de publicar, o workflow
-confere pelo PCK exportado se o servidor aceita o protocolo e o catálogo.
+padrão é `wss://test.rushborn.com/game`. O workflow verifica o ZIP, a
+assinatura, o PCK e as arquiteturas do app. A publicação pode rodar com o
+servidor offline. O workflow **Build Rushborn macOS Playtest** verifica
+se o servidor aceita o protocolo e o catálogo do PCK exportado.
 
 Baixe `Rushborn-Launcher-macOS.zip` em **Assets** da pré-release, extraia o
 `Rushborn.app` e abra com dois cliques no Finder. Na primeira abertura, o

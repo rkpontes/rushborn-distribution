@@ -80,10 +80,6 @@ jobs:
           codesign --verify --deep --strict --all-architectures "$app"
           architectures=$(lipo -archs "$app/Contents/MacOS/Rushborn")
           [[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]]
-          probe=$("$GODOT" --headless --main-pack "$app/Contents/Resources/Rushborn.pck" \
-            --script "$PWD/tools/validation/validate_exported_tunnel.gd")
-          printf '%s\n' "$probe"
-          [[ "$probe" == *"Tunnel OK: "* ]]
           mv "$zip" "$RUNNER_TEMP/Rushborn-macOS.zip"
           cp scripts/network/match_wire.gd "$RUNNER_TEMP/match_wire.gd"
       - uses: actions/upload-artifact@v4
