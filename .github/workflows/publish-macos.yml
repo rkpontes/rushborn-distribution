@@ -26,6 +26,8 @@ env:
   GODOT_REPOSITORY: rkpontes/trinity-godot
   LAUNCHER_REPOSITORY: rkpontes/trinity-launcher-flutter
 
+# Keep every macOS step in these two jobs. GitHub cancels a job that waits 15 minutes
+# for a macOS runner, so each extra job adds another chance to lose the whole run.
 jobs:
   build:
     runs-on: macos-latest
@@ -93,7 +95,7 @@ jobs:
 
   launcher:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       launcher_commit: ${{ steps.source.outputs.commit }}
     steps:
@@ -125,34 +127,13 @@ jobs:
           architectures=$(lipo -archs "$bundle/Contents/MacOS/Rushborn Launcher")
           [[ "$architectures" == arm64 ]]
           codesign --verify --deep --strict --all-architectures "$bundle"
+          mkdir -p "$RUNNER_TEMP/inputs"
           cd "$RUNNER_TEMP/stage"
-          zip -qry "$RUNNER_TEMP/Rushborn-Launcher-macOS-Update.zip" launcher
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rushborn-macOS-launcher
-          path: ${{ runner.temp }}/Rushborn-Launcher-macOS-Update.zip
-          compression-level: 0
-          if-no-files-found: error
-
-  bootstrap:
-    needs: launcher
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ env.LAUNCHER_REPOSITORY }}
-          ref: ${{ needs.launcher.outputs.launcher_commit }}
-          token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
-          persist-credentials: false
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version-file: pubspec.yaml
+          zip -qry "$RUNNER_TEMP/inputs/Rushborn-Launcher-macOS-Update.zip" launcher
       - name: Compile the stable entry point
         run: |
           set -euo pipefail
-          flutter pub get --enforce-lockfile
-          bootstrap="$RUNNER_TEMP/Rushborn-arm64"
+          bootstrap="$RUNNER_TEMP/inputs/Rushborn-arm64"
           dart compile exe bin/bootstrap.dart -o "$bootstrap"
           [[ "$(lipo -archs "$bootstrap")" == arm64 ]]
           probe_root=$(mktemp -d "$RUNNER_TEMP/bootstrap-probe.XXXXXX")
@@ -160,41 +141,23 @@ jobs:
           "$bootstrap" "--root=$probe_root" || probe_exit=$?
           [[ "$probe_exit" == 1 ]]
           grep -F 'launcher_missing' "$probe_root/logs/bootstrap.log"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bootstrap-arm64
-          path: ${{ runner.temp }}/Rushborn-arm64
-          compression-level: 0
-          if-no-files-found: error
-
-  installer:
-    needs: [launcher, bootstrap]
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
       - uses: actions/checkout@v4
         with:
+          path: distribution
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: Rushborn-macOS-launcher
-          path: inputs
-      - uses: actions/download-artifact@v4
-        with:
-          name: bootstrap-arm64
-          path: inputs
       - name: Assemble the launcher for first install
-        run: |
-          bash tools/package-macos-launcher.sh inputs "$RUNNER_TEMP/Rushborn-Launcher-macOS.zip"
+        run: bash distribution/tools/package-macos-launcher.sh "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/inputs/Rushborn-Launcher-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Rushborn-macOS-installer
-          path: ${{ runner.temp }}/Rushborn-Launcher-macOS.zip
+          name: Rushborn-macOS-launcher
+          path: |
+            ${{ runner.temp }}/inputs/Rushborn-Launcher-macOS-Update.zip
+            ${{ runner.temp }}/inputs/Rushborn-Launcher-macOS.zip
           compression-level: 0
           if-no-files-found: error
 
   publish:
-    needs: [build, launcher, installer]
+    needs: [build, launcher]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
