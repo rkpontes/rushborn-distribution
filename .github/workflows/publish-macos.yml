@@ -175,7 +175,9 @@ jobs:
           set -euo pipefail
           tag="macos-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           short_commit="${GAME_COMMIT:0:8}"
-          python3 tools/publish.py manifest --release "0.0.$GITHUB_RUN_NUMBER" \
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/contents/manifest.json?ref=macos-feed" --jq .content | base64 -d | jq -er .release)
+          release=$(python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(f"{a}.{b}.{max(c+1,int(sys.argv[2]))}")' "$previous" "$GITHUB_RUN_NUMBER")
+          python3 tools/publish.py manifest --release "$release" \
             --tag "$tag" --repository "$GITHUB_REPOSITORY" \
             --wire package/match_wire.gd --servers servers.json \
             --game package/Rushborn-macOS.zip --game-commit "$GAME_COMMIT" \
