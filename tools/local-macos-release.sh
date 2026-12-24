@@ -5,7 +5,7 @@ repo=rkpontes/rushborn-distribution
 mode=${1:-check}
 export GITHUB_REPOSITORY="$repo"
 export ENGINE=4.7.2
-export RUNNER_TEMP="${RUSHBORN_BUILD_DIR:-$root/.local-macos-build}"
+export RUNNER_TEMP="${RUSHBORN_BUILD_DIR:-$HOME/Library/Caches/rushborn-distribution/macos}"
 game=${RUSHBORN_GAME_DIR:-$root/../trinity-godot}
 launcher=${RUSHBORN_LAUNCHER_DIR:-$root/../trinity-launcher-flutter}
 mkdir -p "$RUNNER_TEMP"
