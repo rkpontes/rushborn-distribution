@@ -26,7 +26,7 @@ check() {
 }
 build() {
   check
-  : "${RUSHBORN_PUBLIC_GAME_URL:?Set the production game URL}"
+  export RUSHBORN_PUBLIC_GAME_URL="${RUSHBORN_PUBLIC_GAME_URL:-}"
   : "${RUSHBORN_NEWS_URL:?Set the production news URL}"
   export RUSHBORN_PUBLIC_GAME_URL
   NEWS_URL=$RUSHBORN_NEWS_URL
