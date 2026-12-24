@@ -65,6 +65,7 @@ build() {
   zip -qry "$RUNNER_TEMP/inputs/Rushborn-Launcher-macOS-Update.zip" launcher
   set -euo pipefail
   bootstrap="$RUNNER_TEMP/inputs/Rushborn-arm64"
+  cd "$launcher"
   dart compile exe bin/bootstrap.dart -o "$bootstrap"
   [[ "$(lipo -archs "$bootstrap")" == arm64 ]]
   probe_root=$(mktemp -d "$RUNNER_TEMP/bootstrap-probe.XXXXXX")
