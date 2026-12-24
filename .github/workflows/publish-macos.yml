@@ -26,16 +26,16 @@ env:
   GODOT_REPOSITORY: rkpontes/trinity-godot
   LAUNCHER_REPOSITORY: rkpontes/trinity-launcher-flutter
 
-# Keep every macOS step in these two jobs. GitHub cancels a job that waits 15 minutes
-# for a macOS runner, so each extra job adds another chance to lose the whole run.
+# Use one macOS runner for all builds to reduce runner allocation failures.
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       ENGINE: 4.7.2
     outputs:
       game_commit: ${{ steps.source.outputs.commit }}
+      launcher_commit: ${{ steps.launcher_source.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,12 +93,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  launcher:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    outputs:
-      launcher_commit: ${{ steps.source.outputs.commit }}
-    steps:
       - uses: actions/checkout@v4
         with:
           repository: ${{ env.LAUNCHER_REPOSITORY }}
@@ -106,14 +100,14 @@ jobs:
           token: ${{ secrets.RUSHBORN_SOURCE_TOKEN }}
           persist-credentials: false
       - name: Record the launcher commit
-        id: source
+        id: launcher_source
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version-file: pubspec.yaml
       - name: Build the Apple Silicon launcher update
         env:
-          COMMIT: ${{ steps.source.outputs.commit }}
+          COMMIT: ${{ steps.launcher_source.outputs.commit }}
           NEWS_URL: ${{ vars.RUSHBORN_NEWS_URL }}
         run: |
           set -euo pipefail
@@ -157,7 +151,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [build, launcher]
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: release
@@ -176,7 +170,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GAME_COMMIT: ${{ needs.build.outputs.game_commit }}
-          LAUNCHER_COMMIT: ${{ needs.launcher.outputs.launcher_commit }}
+          LAUNCHER_COMMIT: ${{ needs.build.outputs.launcher_commit }}
         run: |
           set -euo pipefail
           tag="macos-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
