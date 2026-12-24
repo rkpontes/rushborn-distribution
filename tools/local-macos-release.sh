@@ -27,9 +27,8 @@ check() {
 build() {
   check
   export RUSHBORN_PUBLIC_GAME_URL="${RUSHBORN_PUBLIC_GAME_URL:-}"
-  : "${RUSHBORN_NEWS_URL:?Set the production news URL}"
   export RUSHBORN_PUBLIC_GAME_URL
-  NEWS_URL=$RUSHBORN_NEWS_URL
+  NEWS_URL=${RUSHBORN_NEWS_URL:-}
   rm -rf "$RUNNER_TEMP/stage" "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/rushborn"
   rm -f "$RUNNER_TEMP/ready"
   cd "$game"
